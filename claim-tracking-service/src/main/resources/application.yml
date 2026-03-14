@@ -1,0 +1,18 @@
+spring:
+  application:
+    name: claim-tracking-service
+  graphql:
+    path: /graphql
+
+orchestrator:
+  base-url: http://localhost:8080
+
+server:
+  port: 8082
+  servlet:
+    context-path: /
+
+logging:
+  level:
+    com.insurance: DEBUG
+    root: INFO

@@ -1,0 +1,17 @@
+spring:
+  application:
+    name: fraud-detection-service
+
+server:
+  port: 8083
+  servlet:
+    context-path: /
+
+grpc:
+  server:
+    port: 9091
+
+logging:
+  level:
+    com.insurance: DEBUG
+    root: INFO

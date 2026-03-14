@@ -1,0 +1,41 @@
+"""
+Claim Tracking GraphQL Schema.
+PROJECT_SPEC.md section 4.11 & 6 (GraphQL requirement).
+"""
+
+type Query {
+    """Get claim by ID"""
+    getClaim(claimId: String!): Claim
+
+    """Get claim history"""
+    getClaimHistory(claimId: String!): [ClaimHistoryEvent!]!
+
+    """Alias query for claim by ID"""
+    claim(claimId: String!): Claim
+
+    """Alias query for claim history by ID"""
+    claimHistory(claimId: String!): [ClaimHistoryEvent!]!
+}
+
+type Claim {
+    claimId: String!
+    customerName: String
+    customerIdentifier: String
+    policyNumber: String
+    claimType: String
+    claimedAmount: Float
+    description: String
+    currentStatus: String!
+    fraudRisk: String
+    approvedAmount: Float
+    createdAt: String
+    updatedAt: String
+}
+
+type ClaimHistoryEvent {
+    eventId: String!
+    claimId: String!
+    status: String!
+    message: String!
+    timestamp: String!
+}

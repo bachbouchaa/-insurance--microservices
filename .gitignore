@@ -1,0 +1,10 @@
+# Build outputs
+**/target/
+
+# Runtime/demo artifacts
+.demo-logs/
+.demo-pids
+
+# Local editor settings
+.vscode/
+

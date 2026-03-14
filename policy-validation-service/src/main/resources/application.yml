@@ -1,0 +1,15 @@
+spring:
+  application:
+    name: policy-validation-service
+  webservices:
+    path: /ws
+
+server:
+  port: 8084
+  servlet:
+    context-path: /
+
+logging:
+  level:
+    com.insurance: DEBUG
+    root: INFO

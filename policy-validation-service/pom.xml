@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0
+         http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>com.insurance</groupId>
+        <artifactId>claim-processing-system</artifactId>
+        <version>1.0.0</version>
+    </parent>
+
+    <artifactId>policy-validation-service</artifactId>
+    <name>Policy Validation Service</name>
+    <description>SOAP service for policy validation (PROJECT_SPEC.md section 4.3 &amp; 6)</description>
+
+    <dependencies>
+        <dependency>
+            <groupId>com.insurance</groupId>
+            <artifactId>shared-models</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-web-services</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>wsdl4j</groupId>
+            <artifactId>wsdl4j</artifactId>
+        </dependency>
+    </dependencies>
+</project>

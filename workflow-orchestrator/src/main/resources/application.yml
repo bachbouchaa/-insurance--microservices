@@ -1,0 +1,27 @@
+spring:
+  application:
+    name: workflow-orchestrator
+
+server:
+  port: 8080
+  servlet:
+    context-path: /
+
+logging:
+  level:
+    com.insurance: DEBUG
+    org.springframework.web: INFO
+    root: INFO
+
+orchestrator:
+  name: Insurance Claim Processing Workflow
+  enabled: true
+  description: Central hub orchestrating all claim processing steps
+
+integrations:
+  policy-validation:
+    soap-url: ${POLICY_VALIDATION_SOAP_URL:http://localhost:8084/ws}
+  fraud:
+    grpc:
+      host: ${FRAUD_DETECTION_GRPC_HOST:localhost}
+      port: ${FRAUD_DETECTION_GRPC_PORT:9091}

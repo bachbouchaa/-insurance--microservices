@@ -1,0 +1,29 @@
+syntax = "proto3";
+
+package com.insurance.fraud.proto;
+
+option java_multiple_files = true;
+option java_package = "com.insurance.fraud.proto";
+option java_outer_classname = "FraudDetectionProto";
+
+/**
+ * Fraud Detection gRPC Service Definition.
+ * PROJECT_SPEC.md section 4.4 & 6 (gRPC requirement).
+ */
+
+message FraudDetectionRequest {
+    string claimId = 1;
+    string claimType = 2;
+    double claimedAmount = 3;
+    string description = 4;
+}
+
+message FraudDetectionResponse {
+    string claimId = 1;
+    string riskLevel = 2; // LOW, MEDIUM, HIGH
+    string reason = 3;
+}
+
+service FraudDetectionService {
+    rpc DetectFraud(FraudDetectionRequest) returns (FraudDetectionResponse);
+}
