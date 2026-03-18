@@ -7,6 +7,14 @@ import com.insurance.shared.dto.PolicyValidationResultDTO;
 import com.insurance.shared.model.Claim;
 import com.insurance.shared.enums.ClaimStatus;
 import com.insurance.shared.enums.FraudRiskLevel;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.ResponseEntity;
@@ -27,6 +35,7 @@ import java.math.BigDecimal;
 @RestController
 @RequestMapping("/internal/workflow")
 @RequiredArgsConstructor
+@Tag(name = "Workflow Orchestration", description = "Internal API for BPMN workflow orchestration and claim processing coordination")
 public class WorkflowOrchestrationController {
 
     private final ClaimOrchestrationService orchestrationService;
@@ -37,6 +46,23 @@ public class WorkflowOrchestrationController {
      * Receive a newly submitted claim from claim-submission-service and process it.
      */
     @PostMapping("/claims")
+    @Operation(
+        summary = "Submit and process claim through workflow",
+        description = "Receives a claim from claim-submission-service and immediately triggers the complete " +
+                      "BPMN workflow including identity verification, policy validation (SOAP), fraud detection (gRPC), " +
+                      "eligibility rules, document review, expert assessment, compensation calculation, and payment authorization."
+    )
+    @ApiResponses(value = {
+        @ApiResponse(
+            responseCode = "200",
+            description = "Workflow executed successfully (check finalStatus in response)",
+            content = @Content(schema = @Schema(implementation = Map.class))
+        ),
+        @ApiResponse(
+            responseCode = "400",
+            description = "Invalid claim data"
+        )
+    })
     public ResponseEntity<Map<String, Object>> submitAndProcessClaim(@RequestBody Claim claim) {
         if (claim == null || claim.getClaimId() == null || claim.getClaimId().isBlank()) {
             return ResponseEntity.badRequest().body(Map.of("error", "claimId is required"));
@@ -62,7 +88,39 @@ public class WorkflowOrchestrationController {
      * Called by claim-submission-service after claim is stored
      */
     @PostMapping("/process/{claimId}")
-    public ResponseEntity<Map<String, Object>> processClaim(@PathVariable("claimId") String claimId) {
+    @Operation(
+        summary = "Process existing claim through workflow",
+        description = "Executes the complete 11-step BPMN workflow for an existing claim. " +
+                      "Steps include: identity verification, SOAP policy validation, gRPC fraud detection, " +
+                      "eligibility rules (XOR gateway), document review (XOR gateway), expert assessment (XOR gateway), " +
+                      "compensation calculation, payment authorization (XOR gateway), and parallel notification (AND gateway). " +
+                      "Returns detailed status for each workflow step."
+    )
+    @ApiResponses(value = {
+        @ApiResponse(
+            responseCode = "200",
+            description = "Workflow completed (check finalStatus for result)",
+            content = @Content(
+                schema = @Schema(implementation = Map.class),
+                examples = @ExampleObject(
+                    name = "Approved Claim",
+                    value = "{\"claimId\":\"CLAIM-123\",\"finalStatus\":\"COMPLETED\",\"step_2_identity\":\"Verified\",\"step_3_policy\":\"Valid and covered\",\"step_4_fraud\":\"MEDIUM\",\"reason\":\"Claim approved and payment authorized\"}"
+                )
+            )
+        ),
+        @ApiResponse(
+            responseCode = "404",
+            description = "Claim not found"
+        ),
+        @ApiResponse(
+            responseCode = "500",
+            description = "Workflow execution error"
+        )
+    })
+    public ResponseEntity<Map<String, Object>> processClaim(
+        @Parameter(description = "Unique claim identifier", example = "CLAIM-123")
+        @PathVariable("claimId") String claimId
+    ) {
         log.info("=== WORKFLOW STARTED for claim: {} ===", claimId);
 
         Optional<Claim> claimOpt = claimRepository.findById(claimId);
@@ -231,7 +289,33 @@ public class WorkflowOrchestrationController {
      * Get workflow status and history for a claim
      */
     @GetMapping("/status/{claimId}")
-    public ResponseEntity<Map<String, Object>> getWorkflowStatus(@PathVariable("claimId") String claimId) {
+    @Operation(
+        summary = "Get claim workflow status and history",
+        description = "Retrieves the current status of a claim along with its complete workflow history. " +
+                      "Shows all workflow steps executed, decisions made at each gateway, and current state. " +
+                      "Useful for tracking claim progress and debugging workflow issues."
+    )
+    @ApiResponses(value = {
+        @ApiResponse(
+            responseCode = "200",
+            description = "Claim status retrieved successfully",
+            content = @Content(
+                schema = @Schema(implementation = Map.class),
+                examples = @ExampleObject(
+                    name = "Completed Claim Status",
+                    value = "{\"claimId\":\"CLAIM-123\",\"customerName\":\"John Doe\",\"currentStatus\":\"COMPLETED\",\"fraudRisk\":\"MEDIUM\",\"approvedAmount\":2500.00,\"history\":[{\"status\":\"SUBMITTED\",\"message\":\"Claim submitted\",\"timestamp\":\"2026-03-18T19:00:00Z\"}]}"
+                )
+            )
+        ),
+        @ApiResponse(
+            responseCode = "404",
+            description = "Claim not found"
+        )
+    })
+    public ResponseEntity<Map<String, Object>> getWorkflowStatus(
+        @Parameter(description = "Unique claim identifier", example = "CLAIM-123")
+        @PathVariable("claimId") String claimId
+    ) {
         Optional<Claim> claimOpt = claimRepository.findById(claimId);
         if (claimOpt.isEmpty()) {
             return ResponseEntity.notFound().build();
@@ -260,6 +344,14 @@ public class WorkflowOrchestrationController {
      * Health check
      */
     @GetMapping("/health")
+    @Operation(
+        summary = "Health check endpoint",
+        description = "Verifies that the Workflow Orchestrator service is running and responsive"
+    )
+    @ApiResponse(
+        responseCode = "200",
+        description = "Service is healthy and ready to orchestrate workflows"
+    )
     public ResponseEntity<String> health() {
         return ResponseEntity.ok("Workflow Orchestrator is running");
     }

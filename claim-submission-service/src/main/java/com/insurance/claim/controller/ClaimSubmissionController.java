@@ -3,6 +3,12 @@ package com.insurance.claim.controller;
 import com.insurance.claim.dto.ClaimRequest;
 import com.insurance.claim.dto.ClaimResponse;
 import com.insurance.claim.service.IClaimService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -19,6 +25,7 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/claims")
 @RequiredArgsConstructor
+@Tag(name = "Claim Submission", description = "REST API for submitting and retrieving insurance claims")
 public class ClaimSubmissionController {
 
     private final IClaimService claimService;
@@ -34,6 +41,23 @@ public class ClaimSubmissionController {
      * @return 201 CREATED with ClaimResponse
      */
     @PostMapping
+    @Operation(
+        summary = "Submit a new insurance claim",
+        description = "Creates a new insurance claim and triggers the workflow orchestration process. " +
+                      "The claim will go through identity verification, policy validation, fraud detection, " +
+                      "and other steps as defined in the BPMN workflow."
+    )
+    @ApiResponses(value = {
+        @ApiResponse(
+            responseCode = "201",
+            description = "Claim successfully created and workflow started",
+            content = @Content(schema = @Schema(implementation = ClaimResponse.class))
+        ),
+        @ApiResponse(
+            responseCode = "400",
+            description = "Invalid request body or validation failure"
+        )
+    })
     public ResponseEntity<ClaimResponse> submitClaim(@Valid @RequestBody ClaimRequest claimRequest) {
         log.info("Received claim submission request for customer: {}", claimRequest.getCustomerName());
         
@@ -50,6 +74,21 @@ public class ClaimSubmissionController {
      *         404 NOT_FOUND if claim does not exist
      */
     @GetMapping("/{claimId}")
+    @Operation(
+        summary = "Get claim by ID",
+        description = "Retrieves a specific claim by its unique identifier"
+    )
+    @ApiResponses(value = {
+        @ApiResponse(
+            responseCode = "200",
+            description = "Claim found",
+            content = @Content(schema = @Schema(implementation = ClaimResponse.class))
+        ),
+        @ApiResponse(
+            responseCode = "404",
+            description = "Claim not found"
+        )
+    })
     public ResponseEntity<ClaimResponse> getClaim(@PathVariable("claimId") String claimId) {
         log.info("Retrieving claim: {}", claimId);
         
@@ -67,6 +106,14 @@ public class ClaimSubmissionController {
      * @return 200 OK with status message
      */
     @GetMapping("/health")
+    @Operation(
+        summary = "Health check",
+        description = "Verifies that the Claim Submission Service is running"
+    )
+    @ApiResponse(
+        responseCode = "200",
+        description = "Service is healthy"
+    )
     public ResponseEntity<String> health() {
         return ResponseEntity.ok("Claim Submission Service is running");
     }

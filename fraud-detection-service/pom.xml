@@ -19,6 +19,20 @@
             <groupId>com.insurance</groupId>
             <artifactId>shared-models</artifactId>
         </dependency>
+
+        <!-- HTTP layer is only used for Swagger UI + demo wrapper around the gRPC operation -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-web</artifactId>
+        </dependency>
+
+        <!-- Swagger / OpenAPI (documents the gRPC operation + wrapper endpoint) -->
+        <dependency>
+            <groupId>org.springdoc</groupId>
+            <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+            <version>2.1.0</version>
+        </dependency>
+
         <dependency>
             <groupId>io.grpc</groupId>
             <artifactId>grpc-netty-shaded</artifactId>

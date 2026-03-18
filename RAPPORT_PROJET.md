@@ -133,7 +133,151 @@ Fichier:
 
 - workflow-orchestrator/src/main/resources/bpmn/insurance-claim-process.bpmn20.xml
 
-## 8. APIs exposees
+## 8. Modelisation du Workflow (BPMN)
+
+### 8.1 Vue d ensemble
+
+Le workflow est modelise en BPMN 2.0 et decrit l integralite du cycle de vie d un dossier de sinistre, depuis la soumission par le client jusqu a la decision finale.
+
+Fichier source:
+
+```
+workflow-orchestrator/src/main/resources/bpmn/insurance-claim-process.bpmn20.xml
+```
+
+---
+
+### 8.2 Pools et participants
+
+Le diagramme utilise une collaboration BPMN avec deux pools distincts representant deux partenaires:
+
+| Pool | ID BPMN | Rolle |
+|------|---------|-------|
+| Customer | Participant_Customer | Le client qui soumet le sinistre et recoit la decision finale |
+| Insurance Company | Participant_Insurance | L assureur qui execute l integralite du traitement metier |
+
+Les deux pools interagissent via des Message Flows:
+
+- **Flow_Msg_SubmitClaim** : le client envoie la demande de sinistre a l assureur (REST)
+- **Flow_Msg_FinalApproved** : l assureur notifie le client d une approbation
+- **Flow_Msg_FinalRejected** : l assureur notifie le client d un rejet
+- **Flow_Msg_FinalSuspended** : l assureur notifie le client d une suspension
+
+---
+
+### 8.3 Taches du processus Insurance Company
+
+Les taches sont de type serviceTask, representant des appels logiciels automatiques:
+
+| Ordre | Tache BPMN | Description | Technologie |
+|-------|------------|-------------|-------------|
+| 1 | Task_VerifyIdentity | Verification de l identite client | Interne |
+| 2 | Task_ValidatePolicy | Validation de la police d assurance | SOAP |
+| 3 | Task_DetectFraud | Detection du risque de fraude | gRPC |
+| 4 | Task_EvaluateRules | Application des regles d eligibilite | Interne |
+| 5 | Task_ReviewDocuments | Verification des documents fournis | Interne |
+| 6 | Task_ExpertAssessment | Evaluation par un expert assurance | Interne |
+| 7 | Task_CalculateCompensation | Calcul du montant de compensation | Interne |
+| 8 | Task_AuthorizePayment | Autorisation du paiement | Interne |
+| 9 | Task_NotifyCustomer* | Notification du client (3 variantes) | Interne |
+| 10 | Task_UpdateTracking* | Mise a jour du suivi (GraphQL read model) | Interne |
+
+---
+
+### 8.4 Gateways utilisees
+
+#### 8.4.1 Gateways XOR (exclusiveGateway)
+
+Utilisees pour les decisions binaires ou ternaires a chaque etape critique:
+
+| Gateway | Condition evaluee | Sorties possibles |
+|---------|------------------|-------------------|
+| Gateway_Identity | Identite verifiee ? | VERIFIED -> suite / FAILED -> rejet |
+| Gateway_Policy | Police valide et couverte ? | VALID_COVERED -> suite / autre -> rejet |
+| Gateway_Rules | Auto-rejet declenche ? | HIGH + montant > 5000 -> rejet / sinon -> suite |
+| Gateway_Documents | Resultat revue documentaire | VALID -> suite / MISSING -> suspension / INVALID -> rejet |
+| Gateway_Expert | Expert approuve ? | APPROVED -> suite / REJECTED -> rejet |
+| Gateway_Payment | Paiement autorise ? | AUTHORIZED -> approbation / DENIED -> rejet |
+
+#### 8.4.2 Gateways AND (parallelGateway)
+
+Utilisees pour paralleliser la notification client et la mise a jour du suivi apres chaque decision finale:
+
+| Gateway Split | Gateway Join | Usage |
+|---------------|-------------|-------|
+| Gateway_ParallelApproved_Split | Gateway_ParallelApproved_Join | Notifier + mettre a jour en parallele (chemin approbation) |
+| Gateway_ParallelRejected_Split | Gateway_ParallelRejected_Join | Notifier + mettre a jour en parallele (chemin rejet) |
+| Gateway_ParallelSuspended_Split | Gateway_ParallelSuspended_Join | Notifier + mettre a jour en parallele (chemin suspension) |
+
+---
+
+### 8.5 Chemins du workflow
+
+#### Chemin 1 : Approbation (COMPLETED)
+
+```
+Start -> VerifyIdentity [VERIFIED] -> ValidatePolicy [VALID_COVERED]
+      -> DetectFraud -> EvaluateRules [pas AUTO_REJECT]
+      -> ReviewDocuments [VALID] -> ExpertAssessment [APPROVED]
+      -> CalculateCompensation -> AuthorizePayment [AUTHORIZED]
+      -> (AND) NotifyCustomerApproved + UpdateTrackingCompleted
+      -> End_Approved
+```
+
+#### Chemin 2 : Rejet (REJECTED / AUTO_REJECTED / POLICY_REJECTED / IDENTITY_REJECTED)
+
+Declenche par l une des conditions suivantes:
+
+- Identite non verifiee (Gateway_Identity -> FAILED)
+- Police invalide ou non couverte (Gateway_Policy -> echec)
+- Fraude HIGH + montant > 5000 (Gateway_Rules -> AUTO_REJECT)
+- Documents invalides (Gateway_Documents -> INVALID)
+- Rejet expert (Gateway_Expert -> REJECTED)
+- Paiement refuse (Gateway_Payment -> DENIED)
+
+```
+... [condition de rejet] -> Gateway_ParallelRejected_Split
+      -> (AND) NotifyCustomerRejected + UpdateTrackingRejected
+      -> End_Rejected
+```
+
+#### Chemin 3 : Suspension (SUSPENDED)
+
+Declenche uniquement si les documents sont manquants:
+
+```
+... -> ReviewDocuments [MISSING] -> Gateway_ParallelSuspended_Split
+      -> (AND) NotifyCustomerSuspended + UpdateTrackingSuspended
+      -> End_Suspended
+```
+
+---
+
+### 8.6 Etats finaux
+
+| Etat Final | Fin BPMN | Condition |
+|------------|----------|-----------|
+| COMPLETED | End_Approved | Parcours complet sans anomalie |
+| REJECTED | End_Rejected | Echec a n importe quelle etape critique |
+| SUSPENDED | End_Suspended | Documents manquants |
+
+---
+
+### 8.7 Conformite aux exigences du cours
+
+| Exigence | Satisfait | Detail |
+|----------|-----------|--------|
+| 2 pools minimum | Oui | Customer + Insurance Company |
+| Interactions entre partenaires | Oui | 4 Message Flows entre les deux pools |
+| Gateway XOR | Oui | 6 gateways XOR dans le processus |
+| Gateway AND | Oui | 3 paires AND split/join pour paralleliser notification et suivi |
+| Chemin approbation | Oui | End_Approved |
+| Chemin rejet | Oui | End_Rejected (6 causes possibles) |
+| Chemin suspension | Oui | End_Suspended |
+
+---
+
+## 9. APIs exposees
 
 1. REST (claim-submission-service)
 - POST /claims
@@ -150,7 +294,7 @@ Fichier:
 - Query claim(claimId)
 - Query claimHistory(claimId)
 
-## 9. Validation et demonstration
+## 10. Validation et demonstration
 
 Le projet inclut un script de demonstration unifie:
 
@@ -179,7 +323,7 @@ Documentation API de test:
 
 - API_TESTS.md
 
-## 10. Livrables documentation
+## 11. Livrables documentation
 
 Livrables principaux disponibles:
 
@@ -189,7 +333,7 @@ Livrables principaux disponibles:
 - run-demo.sh
 - BPMN XML
 
-## 11. Point forts du projet
+## 12. Point forts du projet
 
 - Couverture complete du cycle metier
 - Integration multi-protocoles (REST, SOAP, gRPC, GraphQL)
@@ -197,13 +341,13 @@ Livrables principaux disponibles:
 - Scenarios de demo reproductibles
 - Sortie terminal lisible pour presentation
 
-## 12. Limites connues
+## 13. Limites connues
 
 - Les integrations partenaires sont simulees (choix pedagogique)
 - Stockage in-memory (pas de persistance base de donnees)
 - L execution runtime est pilotee principalement par la logique Java d orchestration, avec BPMN fourni comme design workflow
 
-## 13. Conclusion
+## 14. Conclusion
 
 Le projet est fonctionnel, presentable et conforme aux attentes d un projet de cours sur le traitement de sinistres de bout en bout.
 

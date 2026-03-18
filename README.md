@@ -63,9 +63,30 @@ Stop all services:
 
 ## API tests and protocol docs
 
+### Interactive API Documentation (Swagger/OpenAPI)
+
+After starting services with `./run-demo.sh`, access interactive API documentation:
+
+- **Claim Submission (REST)**: [http://localhost:8081/swagger-ui.html](http://localhost:8081/swagger-ui.html)
+- **Workflow Orchestrator (REST)**: [http://localhost:8080/swagger-ui.html](http://localhost:8080/swagger-ui.html)
+- **Claim Tracking (GraphQL documented)**: [http://localhost:8082/swagger-ui.html](http://localhost:8082/swagger-ui.html)
+- **Fraud Detection (gRPC documented + demo wrapper)**: [http://localhost:8083/swagger-ui.html](http://localhost:8083/swagger-ui.html)
+- **Policy Validation (SOAP documented)**: [http://localhost:8084/swagger-ui.html](http://localhost:8084/swagger-ui.html)
+
+Swagger UI provides:
+- Interactive testing of REST endpoints directly from browser
+- Visual schema representation
+- Request/response examples
+- Industry-standard OpenAPI documentation
+
+See `SWAGGER_GUIDE.md` for detailed usage instructions.
+
+### Protocol Documentation
+
 See:
 
-- `API_TESTS.md`
+- `API_TESTS.md` - Command-line test examples for all protocols
+- `SWAGGER_GUIDE.md` - Interactive Swagger/OpenAPI documentation guide
 
 It contains practical test commands for REST, SOAP, gRPC, GraphQL, and the full demo flow.
 

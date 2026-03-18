@@ -17,24 +17,30 @@ SERVICES=(
 SCENARIOS_RUN=0
 
 print_info() {
-  echo "[demo] $*"
+  echo "[INFO] $*"
 }
 
 print_error() {
-  echo "[demo][error] $*" >&2
+  echo "[ERROR] $*" >&2
 }
 
 print_section() {
   local title="$1"
   echo
-  echo "[demo] ============================================================"
-  echo "[demo] $title"
-  echo "[demo] ============================================================"
+  echo "================================================================"
+  echo "  $title"
+  echo "================================================================"
 }
 
 print_step() {
   local text="$1"
-  echo "[demo][step] $text"
+  echo
+  echo ">>> $text"
+}
+
+print_explain() {
+  local text="$1"
+  echo "    $text"
 }
 
 require_command() {
@@ -167,11 +173,10 @@ start_service() {
   local module="$1"
   local log_file="$LOG_DIR/${module}.log"
 
-  print_step "Starting $module"
+  print_info "Starting $module..."
   nohup mvn -q -f "$ROOT_DIR/$module/pom.xml" spring-boot:run > "$log_file" 2>&1 &
   local pid=$!
   echo "$pid $module" >> "$PID_FILE"
-  print_info "$module started with launcher pid $pid (log: $log_file)"
 }
 
 submit_claim() {
@@ -189,46 +194,45 @@ fetch_workflow_status() {
 run_case() {
   local case_name="$1"
   local case_description="$2"
-  local payload="$3"
-  local expected_status="$4"
+  local under_the_hood="$3"
+  local payload="$4"
+  local expected_status="$5"
 
   local submit_response claim_id submit_status workflow_response workflow_status reason
 
   ((SCENARIOS_RUN += 1))
-  print_section "Scenario $SCENARIOS_RUN: $case_name"
-  print_info "$case_description"
-  print_info "Expected final status: $expected_status"
-  print_step "Submitting claim to claim-submission-service"
-  print_info "Payload: $payload"
+  print_section "SCENARIO $SCENARIOS_RUN: $case_name"
+  print_explain "$case_description"
+  print_explain "Under the hood: $under_the_hood"
+  print_explain "Expected: $expected_status"
+  echo
 
   submit_response="$(submit_claim "$payload")"
-  print_info "Submission response: $submit_response"
-
   claim_id="$(json_get_string claimId "$submit_response")"
   submit_status="$(json_get_string currentStatus "$submit_response")"
 
   if [[ -z "$claim_id" ]]; then
-    print_error "Case $case_name failed: could not parse claimId"
-    print_error "Response: $submit_response"
+    print_error "Failed to get claimId from response"
     exit 1
   fi
 
-  print_info "Parsed claimId: $claim_id"
-  print_info "Submission reported status: $submit_status"
-  print_step "Fetching orchestrator status and history"
+  print_info "Claim ID: $claim_id"
+  print_info "Waiting briefly, then reading workflow status from orchestrator..."
+  sleep 2
 
   workflow_response="$(fetch_workflow_status "$claim_id")"
-  print_info "Workflow response: $workflow_response"
-
   workflow_status="$(json_get_string currentStatus "$workflow_response")"
   reason="$(json_get_string reason "$workflow_response")"
 
   assert_equals "$expected_status" "$workflow_status" "$case_name"
-  print_info "Scenario result: PASS"
-  print_info "Final workflow status: $workflow_status"
+  
+  print_info "Check: PASS (workflow behaved as expected)"
+  print_info "Expected status: $expected_status"
+  print_info "Actual status:   $workflow_status"
   if [[ -n "$reason" ]]; then
-    print_info "Workflow reason: $reason"
+    print_info "Reason: $reason"
   fi
+  echo
 
   if [[ "$expected_status" == "COMPLETED" ]]; then
     COMPLETED_CLAIM_ID="$claim_id"
@@ -237,12 +241,13 @@ run_case() {
 
 run_graphql_example() {
   if [[ -z "${COMPLETED_CLAIM_ID:-}" ]]; then
-    print_error "No completed claim id available for GraphQL demo"
+    print_error "No completed claim available for GraphQL demo"
     exit 1
   fi
 
-  print_section "GraphQL Tracking Verification"
-  print_step "Querying claim and claimHistory from claim-tracking-service"
+  print_section "GRAPHQL TRACKING DEMONSTRATION"
+  print_step "Querying claim status using GraphQL"
+  print_explain "Claim ID: $COMPLETED_CLAIM_ID"
 
   local gql_payload gql_response
   gql_payload=$(cat <<EOF
@@ -250,27 +255,31 @@ run_graphql_example() {
 EOF
 )
   gql_response="$(curl -sS -m 30 -X POST http://localhost:8082/graphql -H 'Content-Type: application/json' -d "$gql_payload")"
-  print_info "GraphQL response: $gql_response"
+  
+  echo "$gql_response" | python3 -m json.tool 2>/dev/null || echo "$gql_response"
 
   if ! echo "$gql_response" | grep -q "$COMPLETED_CLAIM_ID"; then
-    print_error "GraphQL demo did not return expected claim id"
-    print_error "GraphQL response: $gql_response"
+    print_error "GraphQL query failed"
     exit 1
   fi
 
-  print_info "GraphQL case passed for claim=$COMPLETED_CLAIM_ID"
+  print_info "GraphQL query successful"
+  echo
 }
 
 main() {
   if [[ "${1:-}" == "--stop" ]]; then
-    print_section "Stopping Demo Services"
+    print_section "STOPPING DEMO SERVICES"
+    echo
+    print_explain "Stopping all running microservices gracefully"
     stop_started_services
-    print_info "Stopping any remaining listeners on demo ports"
+    print_info "Checking for any remaining processes on demo ports"
     local port
     for port in "${PORTS[@]}"; do
       kill_port_processes "$port"
     done
-    print_info "Done."
+    echo
+    print_info "All services stopped"
     exit 0
   fi
 
@@ -281,64 +290,152 @@ main() {
   require_command sed
   require_command awk
 
-  print_section "Demo Bootstrap"
+  print_section "PREPARING THE ENVIRONMENT"
+  
+  print_step "Creating necessary directories"
   mkdir -p "$LOG_DIR"
   : > "$PID_FILE"
 
-  print_info "Cleaning up old processes on demo ports"
+  print_step "Stopping any existing services on required ports"
+  print_explain "Ports needed: ${PORTS[*]}"
   local port
   for port in "${PORTS[@]}"; do
     kill_port_processes "$port"
   done
 
-  print_info "Building all modules"
+  print_step "Building the project"
+  print_explain "Installing shared-models library"
+  print_explain "Compiling all microservices"
   (
     cd "$ROOT_DIR"
+    mvn -q -f shared-models/pom.xml clean install -DskipTests
     mvn -q -DskipTests package
   )
-  print_info "Build completed"
+  print_info "Build complete"
 
-  print_section "Starting Services"
+  print_section "STARTING MICROSERVICES"
+  
+  print_step "Starting 5 microservices"
+  print_explain "1. Policy Validation (SOAP, port 8084)"
+  print_explain "2. Fraud Detection (gRPC, port 9091)"
+  print_explain "3. Workflow Orchestrator (BPMN engine, port 8080)"
+  print_explain "4. Claim Tracking (GraphQL, port 8082)"
+  print_explain "5. Claim Submission (REST, port 8081)"
+  echo
+  
   local module
   for module in "${SERVICES[@]}"; do
     start_service "$module"
   done
 
-  print_section "Waiting For Service Ports"
+  print_section "WAITING FOR SERVICES TO START"
+  
+  print_step "Waiting for all services to open their network ports"
   for port in "${PORTS[@]}"; do
-    if [[ "$port" == "8083" ]]; then
-      continue
-    fi
     if ! wait_for_port "$port" 90; then
       print_error "Port $port did not become ready"
       exit 1
     fi
   done
+  print_info "All ports are open"
 
-  print_section "Readiness Checks"
-  wait_for_http_code "http://localhost:8081/claims/health" "200" 60 || { print_error "claim-submission-service is not healthy"; exit 1; }
-  wait_for_http_code "http://localhost:8080/internal/workflow/status/NOPE" "200 404" 60 || { print_error "workflow-orchestrator is not reachable"; exit 1; }
-  wait_for_http_code "http://localhost:8084/ws" "200 404 405" 60 || { print_error "policy-validation-service is not reachable"; exit 1; }
-  wait_for_graphql 60 || { print_error "claim-tracking-service GraphQL endpoint is not ready"; exit 1; }
+  print_section "HEALTH CHECKS"
+  
+  print_step "Verifying services are responding"
+  
+  wait_for_http_code "http://localhost:8081/claims/health" "200" 60 || { print_error "claim-submission-service not healthy"; exit 1; }
+  print_info "Claim Submission Service: OK"
+  
+  wait_for_http_code "http://localhost:8080/internal/workflow/status/NOPE" "200 404" 60 || { print_error "workflow-orchestrator not reachable"; exit 1; }
+  print_info "Workflow Orchestrator: OK"
+  
+  wait_for_http_code "http://localhost:8084/ws" "200 404 405" 60 || { print_error "policy-validation-service not reachable"; exit 1; }
+  print_info "Policy Validation Service: OK"
 
-  print_section "Workflow Scenarios"
-  run_case "approval" "Full happy path through all workflow steps to completion." '{"customerName":"Demo Approved","customerIdentifier":"ID-VALID-101","policyNumber":"POL-OK-101","claimType":"Medical","claimedAmount":2500.00,"description":"Routine covered treatment with complete records"}' "COMPLETED"
-  run_case "identity_rejected" "Identity check fails immediately when identifier does not start with ID-VALID." '{"customerName":"Demo Bad Identity","customerIdentifier":"ID-BAD-201","policyNumber":"POL-OK-201","claimType":"Medical","claimedAmount":1800.00,"description":"Identity should fail before policy/fraud checks"}' "IDENTITY_REJECTED"
-  run_case "policy_rejected" "Policy validation fails for policy numbers that are not POL-OK." '{"customerName":"Demo Bad Policy","customerIdentifier":"ID-VALID-202","policyNumber":"POL-BAD-202","claimType":"Medical","claimedAmount":2100.00,"description":"Policy should fail validation"}' "POLICY_REJECTED"
-  run_case "missing_documents" "Document review suspends the claim when description includes missing-doc." '{"customerName":"Demo Missing Docs","customerIdentifier":"ID-VALID-102","policyNumber":"POL-OK-102","claimType":"Medical","claimedAmount":3200.00,"description":"Routine treatment but missing-doc for discharge papers"}' "SUSPENDED"
-  run_case "invalid_documents" "Document review rejects the claim when description includes invalid-doc." '{"customerName":"Demo Invalid Docs","customerIdentifier":"ID-VALID-203","policyNumber":"POL-OK-203","claimType":"Medical","claimedAmount":3300.00,"description":"Routine treatment but invalid-doc attachments provided"}' "DOCUMENTS_REJECTED"
-  run_case "expert_rejected" "Expert assessment rejects when details are unclear, even after earlier checks pass." '{"customerName":"Demo Expert Reject","customerIdentifier":"ID-VALID-204","policyNumber":"POL-OK-204","claimType":"Medical","claimedAmount":2800.00,"description":"Case details are unclear and need expert rejection"}' "REJECTED"
-  run_case "payment_authorization_failed" "Payment authorization denial must reject the claim." '{"customerName":"Demo Payment Denied","customerIdentifier":"ID-VALID-205","policyNumber":"POL-OK-205","claimType":"Medical","claimedAmount":4500.00,"description":"Valid claim path that should fail at payment authorization"}' "REJECTED"
-  run_case "high_fraud" "Eligibility rules auto-reject high fraud risk claims above threshold." '{"customerName":"Demo High Fraud","customerIdentifier":"ID-VALID-103","policyNumber":"POL-OK-103","claimType":"Property","claimedAmount":9000.00,"description":"suspicious staged accident with inconsistent details"}' "AUTO_REJECTED"
+  wait_for_http_code "http://localhost:8083/swagger-ui.html" "200 302" 60 || { print_error "fraud-detection-service Swagger not reachable"; exit 1; }
+  print_info "Fraud Detection Service (Swagger docs): OK"
+  
+  wait_for_graphql 60 || { print_error "claim-tracking-service not ready"; exit 1; }
+  print_info "Claim Tracking Service: OK"
+  
+  echo
+  print_info "All services are ready"
+  print_info "Swagger UI available at:"
+  print_info "  - Claim Submission (REST): http://localhost:8081/swagger-ui.html"
+  print_info "  - Workflow Orchestrator (REST): http://localhost:8080/swagger-ui.html"
+  print_info "  - Claim Tracking (GraphQL): http://localhost:8082/swagger-ui.html"
+  print_info "  - Fraud Detection (gRPC docs + demo wrapper): http://localhost:8083/swagger-ui.html"
+  print_info "  - Policy Validation (SOAP): http://localhost:8084/swagger-ui.html"
+
+  print_section "TESTING WORKFLOW SCENARIOS"
+  
+  print_step "We will test 8 different scenarios to demonstrate all workflow paths"
+  echo
+  
+  run_case "APPROVED" \
+    "All validations pass, claim is approved" \
+    "REST submission -> workflow-orchestrator runs identity check, SOAP policy validation, gRPC fraud detection, rules + expert review -> payment authorized -> status COMPLETED" \
+    '{"customerName":"Demo Approved","customerIdentifier":"ID-VALID-101","policyNumber":"POL-OK-101","claimType":"Medical","claimedAmount":2500.00,"description":"Routine covered treatment with complete records"}' \
+    "COMPLETED"
+
+  run_case "IDENTITY_REJECTED" \
+    "Identity verification fails" \
+    "XOR gateway: identity verification fails early -> claim stops immediately with IDENTITY_REJECTED (no SOAP/gRPC calls matter after this)" \
+    '{"customerName":"Demo Bad Identity","customerIdentifier":"ID-BAD-201","policyNumber":"POL-OK-201","claimType":"Medical","claimedAmount":1800.00,"description":"Identity should fail before policy/fraud checks"}' \
+    "IDENTITY_REJECTED"
+
+  run_case "POLICY_REJECTED" \
+    "Policy is invalid or not covered" \
+    "SOAP call to policy-validation-service (/ws): policy invalid/not covered -> XOR gateway rejects claim with POLICY_REJECTED" \
+    '{"customerName":"Demo Bad Policy","customerIdentifier":"ID-VALID-202","policyNumber":"POL-BAD-202","claimType":"Medical","claimedAmount":2100.00,"description":"Policy should fail validation"}' \
+    "POLICY_REJECTED"
+
+  run_case "SUSPENDED" \
+    "Documents are missing" \
+    "After identity+policy+fraud, document review step needs more docs -> workflow puts claim into SUSPENDED state (waiting for docs)" \
+    '{"customerName":"Demo Missing Docs","customerIdentifier":"ID-VALID-102","policyNumber":"POL-OK-102","claimType":"Medical","claimedAmount":3200.00,"description":"Routine treatment but missing-doc for discharge papers"}' \
+    "SUSPENDED"
+
+  run_case "DOCUMENTS_REJECTED" \
+    "Documents are invalid" \
+    "Document review step detects invalid docs -> XOR gateway rejects claim with DOCUMENTS_REJECTED" \
+    '{"customerName":"Demo Invalid Docs","customerIdentifier":"ID-VALID-203","policyNumber":"POL-OK-203","claimType":"Medical","claimedAmount":3300.00,"description":"Routine treatment but invalid-doc attachments provided"}' \
+    "DOCUMENTS_REJECTED"
+
+  run_case "EXPERT_REJECTED" \
+    "Expert denies the claim" \
+    "Expert assessment step returns reject -> claim ends as REJECTED (after passing identity/policy/fraud/rules)" \
+    '{"customerName":"Demo Expert Reject","customerIdentifier":"ID-VALID-204","policyNumber":"POL-OK-204","claimType":"Medical","claimedAmount":2800.00,"description":"Case details are unclear and need expert rejection"}' \
+    "REJECTED"
+
+  run_case "PAYMENT_FAILED" \
+    "Payment authorization denied" \
+    "Claim is approved, then internal payment authorization fails -> claim ends as REJECTED (last gate before completion)" \
+    '{"customerName":"Demo Payment Denied","customerIdentifier":"ID-VALID-205","policyNumber":"POL-OK-205","claimType":"Medical","claimedAmount":4500.00,"description":"Valid claim path that should fail at payment authorization"}' \
+    "REJECTED"
+
+  run_case "HIGH_FRAUD" \
+    "Auto-rejected due to high fraud risk" \
+    "gRPC call to fraud-detection-service returns HIGH risk and rules engine auto-rejects (XOR gateway) -> AUTO_REJECTED" \
+    '{"customerName":"Demo High Fraud","customerIdentifier":"ID-VALID-103","policyNumber":"POL-OK-103","claimType":"Property","claimedAmount":9000.00,"description":"suspicious staged accident with inconsistent details"}' \
+    "AUTO_REJECTED"
+  
   run_graphql_example
 
-  print_section "Demo Completed"
-  print_info "All demo checks passed."
+  print_section "DEMO COMPLETED SUCCESSFULLY"
+  echo
+  print_info "All workflow scenarios passed validation"
   print_info "Total scenarios executed: $SCENARIOS_RUN"
-  print_info "Services are running in background."
-  print_info "Logs directory: $LOG_DIR"
-  print_info "PID file: $PID_FILE"
-  print_info "To stop everything: $0 --stop"
+  print_info "All 4 required protocols demonstrated:"
+  print_info "  - REST: Claim submission"
+  print_info "  - SOAP: Policy validation"
+  print_info "  - gRPC: Fraud detection"
+  print_info "  - GraphQL: Claim tracking"
+  echo
+  print_info "Services are still running in background for manual testing"
+  echo
+  print_info "To stop all services, run: $0 --stop"
+  echo
 }
 
 main "$@"

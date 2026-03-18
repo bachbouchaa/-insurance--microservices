@@ -3,6 +3,7 @@
 
 # Runtime/demo artifacts
 .demo-logs/
+.demo-transcripts/
 .demo-pids
 
 # Local editor settings
