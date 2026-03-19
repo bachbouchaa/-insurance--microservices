@@ -3,6 +3,7 @@ package com.insurance.orchestrator.service;
 import com.insurance.orchestrator.repository.ClaimRepository;
 import com.insurance.shared.model.Claim;
 import com.insurance.shared.enums.ClaimStatus;
+import lombok.Data;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.flowable.engine.RuntimeService;
@@ -11,6 +12,7 @@ import org.springframework.stereotype.Service;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.math.BigDecimal;
 
 /**
  * Flowable-based claim orchestration service.
@@ -30,9 +32,9 @@ public class FlowableClaimOrchestrationService {
      * Start the insurance claim process using Flowable engine.
      * 
      * @param claim The claim to process
-     * @return ProcessInstance ID
+     * @return Process start response with final status
      */
-    public String startClaimProcess(Claim claim) {
+    public ProcessStartResponse startClaimProcess(Claim claim) {
         log.info("[Flowable] Starting claim process for claimId={}", claim.getClaimId());
         
         // Prepare process variables (data passed to BPMN workflow)
@@ -55,7 +57,18 @@ public class FlowableClaimOrchestrationService {
         log.info("[Flowable] Process started: processInstanceId={}, businessKey={}", 
                  processInstance.getId(), claim.getClaimId());
         
-        return processInstance.getId();
+        // Determine final status based on process variables and end state
+        ClaimStatus finalStatus = determineFinalStatus(claim.getClaimId(), variables);
+        
+        // Update claim with final status
+        updateClaimFinalStatus(claim.getClaimId(), finalStatus, variables);
+        
+        return new ProcessStartResponse(
+            processInstance.getId(),
+            finalStatus.name(),
+            "Flowable BPMN",
+            claim.getClaimId()
+        );
     }
 
     /**
@@ -68,5 +81,84 @@ public class FlowableClaimOrchestrationService {
         return claimRepository.findById(claimId)
             .map(Claim::getCurrentStatus)
             .orElse(ClaimStatus.SUBMITTED);
+    }
+
+    /**
+     * Determine final status based on process variables after Flowable execution.
+     */
+    private ClaimStatus determineFinalStatus(String claimId, Map<String, Object> variables) {
+        // Check each workflow decision point in order
+        
+        Boolean identityVerified = (Boolean) variables.get("identityVerified");
+        if (identityVerified != null && !identityVerified) {
+            return ClaimStatus.IDENTITY_REJECTED;
+        }
+        
+        Boolean policyValid = (Boolean) variables.get("policyValid");
+        if (policyValid != null && !policyValid) {
+            return ClaimStatus.POLICY_REJECTED;
+        }
+        
+        Boolean autoReject = (Boolean) variables.get("autoReject");
+        if (autoReject != null && autoReject) {
+            return ClaimStatus.AUTO_REJECTED;
+        }
+        
+        String documentStatus = (String) variables.get("documentStatus");
+        if ("MISSING".equals(documentStatus)) {
+            return ClaimStatus.SUSPENDED;
+        }
+        if ("INVALID".equals(documentStatus)) {
+            return ClaimStatus.DOCUMENTS_REJECTED;
+        }
+        
+        Boolean expertApproved = (Boolean) variables.get("expertApproved");
+        if (expertApproved != null && !expertApproved) {
+            return ClaimStatus.REJECTED;
+        }
+        
+        Boolean paymentAuthorized = (Boolean) variables.get("paymentAuthorized");
+        if (paymentAuthorized != null && !paymentAuthorized) {
+            return ClaimStatus.REJECTED;
+        }
+        
+        // If all checks passed, claim is completed
+        return ClaimStatus.COMPLETED;
+    }
+
+    /**
+     * Update claim with final status and approved amount.
+     */
+    private void updateClaimFinalStatus(String claimId, ClaimStatus finalStatus, Map<String, Object> variables) {
+        claimRepository.findById(claimId).ifPresent(claim -> {
+            claim.setCurrentStatus(finalStatus);
+            
+            // Set approved amount if available
+            Object approvedAmount = variables.get("approvedAmount");
+            if (approvedAmount instanceof BigDecimal) {
+                claim.setApprovedAmount((BigDecimal) approvedAmount);
+            }
+            
+            claimRepository.save(claim);
+            log.info("[Flowable] Updated claim {} with final status: {}", claimId, finalStatus);
+        });
+    }
+
+    /**
+     * Response object for Flowable process start
+     */
+    @Data
+    public static class ProcessStartResponse {
+        private final String processInstanceId;
+        private final String finalStatus;
+        private final String orchestrationEngine;
+        private final String claimId;
+        
+        public ProcessStartResponse(String processInstanceId, String finalStatus, String orchestrationEngine, String claimId) {
+            this.processInstanceId = processInstanceId;
+            this.finalStatus = finalStatus;
+            this.orchestrationEngine = orchestrationEngine;
+            this.claimId = claimId;
+        }
     }
 }
