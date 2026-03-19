@@ -21,8 +21,16 @@ Course project implementing an insurance claim workflow from submission to final
 - `policy-validation-service` (SOAP, port 8084)
 - `fraud-detection-service` (gRPC on 9091)
 - `claim-tracking-service` (GraphQL, port 8082)
-- `workflow-orchestrator` (workflow coordination, port 8080)
+- `workflow-orchestrator` (Flowable BPMN workflow engine, port 8080)
 - `shared-models` (shared DTOs/enums/models)
+
+## Workflow Engine
+
+This project uses **Flowable BPMN** for workflow orchestration:
+- BPMN 2.0 process definition with service tasks and XOR gateways
+- Embedded Flowable engine with H2 database for process state
+- 8 JavaDelegate beans implementing each workflow step
+- See `FLOWABLE_EXPLANATION.md` for complete technical details
 
 ## Workflow summary
 
@@ -42,20 +50,33 @@ Main business sequence:
 
 ## One-command demo (recommended)
 
-Run everything and execute visible scenarios:
+### Pedagogic Mode (for presentation)
+
+Run the full demo with explanations and keep services running for manual testing:
+
+```bash
+./run-demo.sh --pedagogic
+```
+
+This mode:
+- Records full console output to `.demo-transcripts/demo-transcript.log`
+- Explains what the project demonstrates before starting
+- Builds the project and starts all 5 services
+- Runs 8 end-to-end scenarios with "under the hood" explanations
+- Shows which protocols and gateways are used in each scenario
+- Validates all BPMN workflow paths
+- Keeps services running so you can access Swagger UIs
+- Lists all Swagger URLs at the end
+
+### Basic Mode (quick validation)
 
 ```bash
 ./run-demo.sh
 ```
 
-This command:
+Runs demo without pedagogic explanations.
 
-- builds the full project
-- starts all required services
-- runs end-to-end scenarios with clear terminal output
-- prints PASS/FAIL for each scenario
-
-Stop all services:
+### Stop Services
 
 ```bash
 ./run-demo.sh --stop

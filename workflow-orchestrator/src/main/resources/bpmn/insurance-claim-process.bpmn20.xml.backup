@@ -1,0 +1,257 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL"
+                   xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI"
+                   xmlns:dc="http://www.omg.org/spec/DD/20100524/DC"
+                   xmlns:di="http://www.omg.org/spec/DD/20100524/DI"
+                   id="Definition_insuranceclaim"
+                   targetNamespace="http://insurance.com/claim-processing">
+
+    <bpmn:collaboration id="Collab_InsuranceClaimProcessing">
+        <bpmn:participant id="Participant_Customer" name="Customer" processRef="Process_Customer"/>
+        <bpmn:participant id="Participant_Insurance" name="Insurance Company" processRef="Process_Insurance"/>
+
+        <bpmn:messageFlow id="Flow_Msg_SubmitClaim" sourceRef="Task_CustomerSubmitClaim" targetRef="Start_ClaimSubmitted"/>
+        <bpmn:messageFlow id="Flow_Msg_FinalApproved" sourceRef="Task_NotifyCustomerApproved" targetRef="Event_CustomerReceivesDecision"/>
+        <bpmn:messageFlow id="Flow_Msg_FinalRejected" sourceRef="Task_NotifyCustomerRejected" targetRef="Event_CustomerReceivesDecision"/>
+        <bpmn:messageFlow id="Flow_Msg_FinalSuspended" sourceRef="Task_NotifyCustomerSuspended" targetRef="Event_CustomerReceivesDecision"/>
+    </bpmn:collaboration>
+
+    <bpmn:process id="Process_Customer" isExecutable="false" name="Customer Process">
+        <bpmn:startEvent id="Start_CustomerNeedsClaim" name="Need to Submit Claim">
+            <bpmn:outgoing>Flow_Customer_1</bpmn:outgoing>
+        </bpmn:startEvent>
+
+        <bpmn:task id="Task_CustomerSubmitClaim" name="Submit Claim (REST)">
+            <bpmn:incoming>Flow_Customer_1</bpmn:incoming>
+            <bpmn:outgoing>Flow_Customer_2</bpmn:outgoing>
+        </bpmn:task>
+
+        <bpmn:intermediateCatchEvent id="Event_CustomerReceivesDecision" name="Receive Final Decision">
+            <bpmn:incoming>Flow_Customer_2</bpmn:incoming>
+            <bpmn:outgoing>Flow_Customer_3</bpmn:outgoing>
+        </bpmn:intermediateCatchEvent>
+
+        <bpmn:endEvent id="End_CustomerDone" name="Customer Informed">
+            <bpmn:incoming>Flow_Customer_3</bpmn:incoming>
+        </bpmn:endEvent>
+
+        <bpmn:sequenceFlow id="Flow_Customer_1" sourceRef="Start_CustomerNeedsClaim" targetRef="Task_CustomerSubmitClaim"/>
+        <bpmn:sequenceFlow id="Flow_Customer_2" sourceRef="Task_CustomerSubmitClaim" targetRef="Event_CustomerReceivesDecision"/>
+        <bpmn:sequenceFlow id="Flow_Customer_3" sourceRef="Event_CustomerReceivesDecision" targetRef="End_CustomerDone"/>
+    </bpmn:process>
+
+    <bpmn:process id="Process_Insurance" isExecutable="true" name="Insurance Claim Processing Workflow">
+        <bpmn:startEvent id="Start_ClaimSubmitted" name="Claim Submitted">
+            <bpmn:outgoing>Flow_I_1</bpmn:outgoing>
+        </bpmn:startEvent>
+
+        <bpmn:serviceTask id="Task_VerifyIdentity" name="Verify Identity">
+            <bpmn:incoming>Flow_I_1</bpmn:incoming>
+            <bpmn:outgoing>Flow_I_2</bpmn:outgoing>
+        </bpmn:serviceTask>
+
+        <bpmn:exclusiveGateway id="Gateway_Identity" name="Identity Verified?">
+            <bpmn:incoming>Flow_I_2</bpmn:incoming>
+            <bpmn:outgoing>Flow_I_3_Fail</bpmn:outgoing>
+            <bpmn:outgoing>Flow_I_3_Pass</bpmn:outgoing>
+        </bpmn:exclusiveGateway>
+
+        <bpmn:serviceTask id="Task_ValidatePolicy" name="Validate Policy (SOAP)">
+            <bpmn:incoming>Flow_I_3_Pass</bpmn:incoming>
+            <bpmn:outgoing>Flow_I_4</bpmn:outgoing>
+        </bpmn:serviceTask>
+
+        <bpmn:exclusiveGateway id="Gateway_Policy" name="Policy Valid & Covered?">
+            <bpmn:incoming>Flow_I_4</bpmn:incoming>
+            <bpmn:outgoing>Flow_I_5_Fail</bpmn:outgoing>
+            <bpmn:outgoing>Flow_I_5_Pass</bpmn:outgoing>
+        </bpmn:exclusiveGateway>
+
+        <bpmn:serviceTask id="Task_DetectFraud" name="Detect Fraud (gRPC)">
+            <bpmn:incoming>Flow_I_5_Pass</bpmn:incoming>
+            <bpmn:outgoing>Flow_I_6</bpmn:outgoing>
+        </bpmn:serviceTask>
+
+        <bpmn:serviceTask id="Task_EvaluateRules" name="Eligibility & Rules">
+            <bpmn:incoming>Flow_I_6</bpmn:incoming>
+            <bpmn:outgoing>Flow_I_7</bpmn:outgoing>
+        </bpmn:serviceTask>
+
+        <bpmn:exclusiveGateway id="Gateway_Rules" name="Auto-Reject Triggered?">
+            <bpmn:incoming>Flow_I_7</bpmn:incoming>
+            <bpmn:outgoing>Flow_I_8_Reject</bpmn:outgoing>
+            <bpmn:outgoing>Flow_I_8_Pass</bpmn:outgoing>
+        </bpmn:exclusiveGateway>
+
+        <bpmn:serviceTask id="Task_ReviewDocuments" name="Review Documents">
+            <bpmn:incoming>Flow_I_8_Pass</bpmn:incoming>
+            <bpmn:outgoing>Flow_I_9</bpmn:outgoing>
+        </bpmn:serviceTask>
+
+        <bpmn:exclusiveGateway id="Gateway_Documents" name="Documents Outcome">
+            <bpmn:incoming>Flow_I_9</bpmn:incoming>
+            <bpmn:outgoing>Flow_I_10_Missing</bpmn:outgoing>
+            <bpmn:outgoing>Flow_I_10_Invalid</bpmn:outgoing>
+            <bpmn:outgoing>Flow_I_10_Valid</bpmn:outgoing>
+        </bpmn:exclusiveGateway>
+
+        <bpmn:serviceTask id="Task_ExpertAssessment" name="Expert Assessment">
+            <bpmn:incoming>Flow_I_10_Valid</bpmn:incoming>
+            <bpmn:outgoing>Flow_I_11</bpmn:outgoing>
+        </bpmn:serviceTask>
+
+        <bpmn:exclusiveGateway id="Gateway_Expert" name="Expert Approved?">
+            <bpmn:incoming>Flow_I_11</bpmn:incoming>
+            <bpmn:outgoing>Flow_I_12_Reject</bpmn:outgoing>
+            <bpmn:outgoing>Flow_I_12_Approve</bpmn:outgoing>
+        </bpmn:exclusiveGateway>
+
+        <bpmn:serviceTask id="Task_CalculateCompensation" name="Calculate Compensation">
+            <bpmn:incoming>Flow_I_12_Approve</bpmn:incoming>
+            <bpmn:outgoing>Flow_I_13</bpmn:outgoing>
+        </bpmn:serviceTask>
+
+        <bpmn:serviceTask id="Task_AuthorizePayment" name="Authorize Payment">
+            <bpmn:incoming>Flow_I_13</bpmn:incoming>
+            <bpmn:outgoing>Flow_I_14</bpmn:outgoing>
+        </bpmn:serviceTask>
+
+        <bpmn:exclusiveGateway id="Gateway_Payment" name="Payment Authorized?">
+            <bpmn:incoming>Flow_I_14</bpmn:incoming>
+            <bpmn:outgoing>Flow_I_15_Denied</bpmn:outgoing>
+            <bpmn:outgoing>Flow_I_15_Authorized</bpmn:outgoing>
+        </bpmn:exclusiveGateway>
+
+        <bpmn:parallelGateway id="Gateway_ParallelApproved_Split" name="Notify + Track (Approved)">
+            <bpmn:incoming>Flow_I_15_Authorized</bpmn:incoming>
+            <bpmn:outgoing>Flow_I_A1</bpmn:outgoing>
+            <bpmn:outgoing>Flow_I_A2</bpmn:outgoing>
+        </bpmn:parallelGateway>
+
+        <bpmn:serviceTask id="Task_NotifyCustomerApproved" name="Notify Customer: Approved">
+            <bpmn:incoming>Flow_I_A1</bpmn:incoming>
+            <bpmn:outgoing>Flow_I_A3</bpmn:outgoing>
+        </bpmn:serviceTask>
+
+        <bpmn:serviceTask id="Task_UpdateTrackingCompleted" name="Update Tracking (GraphQL Read Model)">
+            <bpmn:incoming>Flow_I_A2</bpmn:incoming>
+            <bpmn:outgoing>Flow_I_A4</bpmn:outgoing>
+        </bpmn:serviceTask>
+
+        <bpmn:parallelGateway id="Gateway_ParallelApproved_Join">
+            <bpmn:incoming>Flow_I_A3</bpmn:incoming>
+            <bpmn:incoming>Flow_I_A4</bpmn:incoming>
+            <bpmn:outgoing>Flow_I_A5</bpmn:outgoing>
+        </bpmn:parallelGateway>
+
+        <bpmn:parallelGateway id="Gateway_ParallelRejected_Split" name="Notify + Track (Rejected)">
+            <bpmn:incoming>Flow_I_3_Fail</bpmn:incoming>
+            <bpmn:incoming>Flow_I_5_Fail</bpmn:incoming>
+            <bpmn:incoming>Flow_I_8_Reject</bpmn:incoming>
+            <bpmn:incoming>Flow_I_10_Invalid</bpmn:incoming>
+            <bpmn:incoming>Flow_I_12_Reject</bpmn:incoming>
+            <bpmn:incoming>Flow_I_15_Denied</bpmn:incoming>
+            <bpmn:outgoing>Flow_I_R1</bpmn:outgoing>
+            <bpmn:outgoing>Flow_I_R2</bpmn:outgoing>
+        </bpmn:parallelGateway>
+
+        <bpmn:serviceTask id="Task_NotifyCustomerRejected" name="Notify Customer: Rejected">
+            <bpmn:incoming>Flow_I_R1</bpmn:incoming>
+            <bpmn:outgoing>Flow_I_R3</bpmn:outgoing>
+        </bpmn:serviceTask>
+
+        <bpmn:serviceTask id="Task_UpdateTrackingRejected" name="Update Tracking: Rejected">
+            <bpmn:incoming>Flow_I_R2</bpmn:incoming>
+            <bpmn:outgoing>Flow_I_R4</bpmn:outgoing>
+        </bpmn:serviceTask>
+
+        <bpmn:parallelGateway id="Gateway_ParallelRejected_Join">
+            <bpmn:incoming>Flow_I_R3</bpmn:incoming>
+            <bpmn:incoming>Flow_I_R4</bpmn:incoming>
+            <bpmn:outgoing>Flow_I_R5</bpmn:outgoing>
+        </bpmn:parallelGateway>
+
+        <bpmn:parallelGateway id="Gateway_ParallelSuspended_Split" name="Notify + Track (Suspended)">
+            <bpmn:incoming>Flow_I_10_Missing</bpmn:incoming>
+            <bpmn:outgoing>Flow_I_S1</bpmn:outgoing>
+            <bpmn:outgoing>Flow_I_S2</bpmn:outgoing>
+        </bpmn:parallelGateway>
+
+        <bpmn:serviceTask id="Task_NotifyCustomerSuspended" name="Notify Customer: Suspended">
+            <bpmn:incoming>Flow_I_S1</bpmn:incoming>
+            <bpmn:outgoing>Flow_I_S3</bpmn:outgoing>
+        </bpmn:serviceTask>
+
+        <bpmn:serviceTask id="Task_UpdateTrackingSuspended" name="Update Tracking: Suspended">
+            <bpmn:incoming>Flow_I_S2</bpmn:incoming>
+            <bpmn:outgoing>Flow_I_S4</bpmn:outgoing>
+        </bpmn:serviceTask>
+
+        <bpmn:parallelGateway id="Gateway_ParallelSuspended_Join">
+            <bpmn:incoming>Flow_I_S3</bpmn:incoming>
+            <bpmn:incoming>Flow_I_S4</bpmn:incoming>
+            <bpmn:outgoing>Flow_I_S5</bpmn:outgoing>
+        </bpmn:parallelGateway>
+
+        <bpmn:endEvent id="End_Approved" name="Claim Completed">
+            <bpmn:incoming>Flow_I_A5</bpmn:incoming>
+        </bpmn:endEvent>
+
+        <bpmn:endEvent id="End_Rejected" name="Claim Rejected">
+            <bpmn:incoming>Flow_I_R5</bpmn:incoming>
+        </bpmn:endEvent>
+
+        <bpmn:endEvent id="End_Suspended" name="Claim Suspended">
+            <bpmn:incoming>Flow_I_S5</bpmn:incoming>
+        </bpmn:endEvent>
+
+        <bpmn:sequenceFlow id="Flow_I_1" sourceRef="Start_ClaimSubmitted" targetRef="Task_VerifyIdentity"/>
+        <bpmn:sequenceFlow id="Flow_I_2" sourceRef="Task_VerifyIdentity" targetRef="Gateway_Identity"/>
+        <bpmn:sequenceFlow id="Flow_I_3_Fail" sourceRef="Gateway_Identity" targetRef="Gateway_ParallelRejected_Split"/>
+        <bpmn:sequenceFlow id="Flow_I_3_Pass" sourceRef="Gateway_Identity" targetRef="Task_ValidatePolicy"/>
+
+        <bpmn:sequenceFlow id="Flow_I_4" sourceRef="Task_ValidatePolicy" targetRef="Gateway_Policy"/>
+        <bpmn:sequenceFlow id="Flow_I_5_Fail" sourceRef="Gateway_Policy" targetRef="Gateway_ParallelRejected_Split"/>
+        <bpmn:sequenceFlow id="Flow_I_5_Pass" sourceRef="Gateway_Policy" targetRef="Task_DetectFraud"/>
+
+        <bpmn:sequenceFlow id="Flow_I_6" sourceRef="Task_DetectFraud" targetRef="Task_EvaluateRules"/>
+        <bpmn:sequenceFlow id="Flow_I_7" sourceRef="Task_EvaluateRules" targetRef="Gateway_Rules"/>
+        <bpmn:sequenceFlow id="Flow_I_8_Reject" sourceRef="Gateway_Rules" targetRef="Gateway_ParallelRejected_Split"/>
+        <bpmn:sequenceFlow id="Flow_I_8_Pass" sourceRef="Gateway_Rules" targetRef="Task_ReviewDocuments"/>
+
+        <bpmn:sequenceFlow id="Flow_I_9" sourceRef="Task_ReviewDocuments" targetRef="Gateway_Documents"/>
+        <bpmn:sequenceFlow id="Flow_I_10_Missing" sourceRef="Gateway_Documents" targetRef="Gateway_ParallelSuspended_Split"/>
+        <bpmn:sequenceFlow id="Flow_I_10_Invalid" sourceRef="Gateway_Documents" targetRef="Gateway_ParallelRejected_Split"/>
+        <bpmn:sequenceFlow id="Flow_I_10_Valid" sourceRef="Gateway_Documents" targetRef="Task_ExpertAssessment"/>
+
+        <bpmn:sequenceFlow id="Flow_I_11" sourceRef="Task_ExpertAssessment" targetRef="Gateway_Expert"/>
+        <bpmn:sequenceFlow id="Flow_I_12_Reject" sourceRef="Gateway_Expert" targetRef="Gateway_ParallelRejected_Split"/>
+        <bpmn:sequenceFlow id="Flow_I_12_Approve" sourceRef="Gateway_Expert" targetRef="Task_CalculateCompensation"/>
+
+        <bpmn:sequenceFlow id="Flow_I_13" sourceRef="Task_CalculateCompensation" targetRef="Task_AuthorizePayment"/>
+        <bpmn:sequenceFlow id="Flow_I_14" sourceRef="Task_AuthorizePayment" targetRef="Gateway_Payment"/>
+        <bpmn:sequenceFlow id="Flow_I_15_Denied" sourceRef="Gateway_Payment" targetRef="Gateway_ParallelRejected_Split"/>
+        <bpmn:sequenceFlow id="Flow_I_15_Authorized" sourceRef="Gateway_Payment" targetRef="Gateway_ParallelApproved_Split"/>
+
+        <bpmn:sequenceFlow id="Flow_I_A1" sourceRef="Gateway_ParallelApproved_Split" targetRef="Task_NotifyCustomerApproved"/>
+        <bpmn:sequenceFlow id="Flow_I_A2" sourceRef="Gateway_ParallelApproved_Split" targetRef="Task_UpdateTrackingCompleted"/>
+        <bpmn:sequenceFlow id="Flow_I_A3" sourceRef="Task_NotifyCustomerApproved" targetRef="Gateway_ParallelApproved_Join"/>
+        <bpmn:sequenceFlow id="Flow_I_A4" sourceRef="Task_UpdateTrackingCompleted" targetRef="Gateway_ParallelApproved_Join"/>
+        <bpmn:sequenceFlow id="Flow_I_A5" sourceRef="Gateway_ParallelApproved_Join" targetRef="End_Approved"/>
+
+        <bpmn:sequenceFlow id="Flow_I_R1" sourceRef="Gateway_ParallelRejected_Split" targetRef="Task_NotifyCustomerRejected"/>
+        <bpmn:sequenceFlow id="Flow_I_R2" sourceRef="Gateway_ParallelRejected_Split" targetRef="Task_UpdateTrackingRejected"/>
+        <bpmn:sequenceFlow id="Flow_I_R3" sourceRef="Task_NotifyCustomerRejected" targetRef="Gateway_ParallelRejected_Join"/>
+        <bpmn:sequenceFlow id="Flow_I_R4" sourceRef="Task_UpdateTrackingRejected" targetRef="Gateway_ParallelRejected_Join"/>
+        <bpmn:sequenceFlow id="Flow_I_R5" sourceRef="Gateway_ParallelRejected_Join" targetRef="End_Rejected"/>
+
+        <bpmn:sequenceFlow id="Flow_I_S1" sourceRef="Gateway_ParallelSuspended_Split" targetRef="Task_NotifyCustomerSuspended"/>
+        <bpmn:sequenceFlow id="Flow_I_S2" sourceRef="Gateway_ParallelSuspended_Split" targetRef="Task_UpdateTrackingSuspended"/>
+        <bpmn:sequenceFlow id="Flow_I_S3" sourceRef="Task_NotifyCustomerSuspended" targetRef="Gateway_ParallelSuspended_Join"/>
+        <bpmn:sequenceFlow id="Flow_I_S4" sourceRef="Task_UpdateTrackingSuspended" targetRef="Gateway_ParallelSuspended_Join"/>
+        <bpmn:sequenceFlow id="Flow_I_S5" sourceRef="Gateway_ParallelSuspended_Join" targetRef="End_Suspended"/>
+    </bpmn:process>
+
+    <bpmndi:BPMNDiagram id="BPMNDiagram_insuranceclaim"/>
+
+</bpmn:definitions>

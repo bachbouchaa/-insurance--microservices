@@ -41,6 +41,7 @@ public class WorkflowOrchestrationController {
     private final ClaimOrchestrationService orchestrationService;
     private final ClaimRepository claimRepository;
     private final ExternalIntegrationClient externalIntegrationClient;
+    private final com.insurance.orchestrator.service.FlowableClaimOrchestrationService flowableOrchestrationService;
 
     /**
      * Receive a newly submitted claim from claim-submission-service and process it.
@@ -438,5 +439,57 @@ public class WorkflowOrchestrationController {
     }
 
     private record PolicyValidationOutcome(boolean valid, boolean covered, String message) {
+    }
+
+    /**
+     * NEW: Process claim using Flowable BPMN engine (real orchestrator).
+     * This replaces the manual Java orchestration above with a BPMN-driven workflow.
+     */
+    @PostMapping("/flowable/claims")
+    @Operation(
+        summary = "Submit and process claim via Flowable BPMN engine",
+        description = "Uses Flowable BPMN engine to execute insurance-claim-flowable.bpmn20.xml. " +
+                      "Flowable automatically runs service tasks, evaluates XOR gateways, and manages process state."
+    )
+    @ApiResponses(value = {
+        @ApiResponse(responseCode = "200", description = "Claim processed by Flowable"),
+        @ApiResponse(responseCode = "400", description = "Invalid claim data")
+    })
+    public ResponseEntity<Map<String, Object>> submitAndProcessClaimFlowable(@RequestBody Claim claim) {
+        if (claim == null || claim.getClaimId() == null || claim.getClaimId().isBlank()) {
+            return ResponseEntity.badRequest().body(Map.of("error", "claimId is required"));
+        }
+
+        if (claim.getCurrentStatus() == null) {
+            claim.setCurrentStatus(ClaimStatus.SUBMITTED);
+        }
+        if (claim.getCreatedAt() == null) {
+            claim.setCreatedAt(LocalDateTime.now());
+        }
+        claim.setUpdatedAt(LocalDateTime.now());
+
+        claimRepository.save(claim);
+        log.info("[Flowable] Received claim: {}", claim.getClaimId());
+
+        // Start Flowable BPMN process
+        String processInstanceId = flowableOrchestrationService.startClaimProcess(claim);
+        
+        // Wait a bit for synchronous process execution
+        try {
+            Thread.sleep(3000);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+
+        // Read final status after process completes
+        ClaimStatus finalStatus = flowableOrchestrationService.getClaimStatus(claim.getClaimId());
+        
+        Map<String, Object> response = new HashMap<>();
+        response.put("claimId", claim.getClaimId());
+        response.put("processInstanceId", processInstanceId);
+        response.put("finalStatus", finalStatus.name());
+        response.put("orchestrationEngine", "Flowable BPMN");
+        
+        return ResponseEntity.ok(response);
     }
 }

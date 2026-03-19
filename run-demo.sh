@@ -1,9 +1,16 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
+# USAGE:
+#   ./run-demo.sh              - Run full demo, stop services at end
+#   ./run-demo.sh --pedagogic  - Pedagogic mode with transcript recording and Swagger info
+#   ./run-demo.sh --stop       - Stop all running services
+
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 LOG_DIR="$ROOT_DIR/.demo-logs"
 PID_FILE="$ROOT_DIR/.demo-pids"
+TRANSCRIPT_DIR="$ROOT_DIR/.demo-transcripts"
+TRANSCRIPT_FILE="$TRANSCRIPT_DIR/demo-transcript.log"
 
 PORTS=(8080 8081 8082 8083 8084 9091)
 SERVICES=(
@@ -15,6 +22,8 @@ SERVICES=(
 )
 
 SCENARIOS_RUN=0
+PEDAGOGIC_MODE=false
+KEEP_RUNNING=false
 
 print_info() {
   echo "[INFO] $*"
@@ -268,7 +277,58 @@ EOF
 }
 
 main() {
-  if [[ "${1:-}" == "--stop" ]]; then
+  local mode="${1:-}"
+
+  # Handle pedagogic mode wrapper
+  if [[ "$mode" == "--pedagogic" ]]; then
+    PEDAGOGIC_MODE=true
+    KEEP_RUNNING=true
+    shift || true
+    
+    mkdir -p "$TRANSCRIPT_DIR"
+    if command -v script >/dev/null 2>&1; then
+      print_section "PEDAGOGIC DEMO (with transcript recording)"
+      print_step "Starting demo and recording console output to transcript"
+      print_explain "Transcript will be saved to: $TRANSCRIPT_FILE"
+      script -q -c "$0 --pedagogic-inner $*" "$TRANSCRIPT_FILE"
+      echo
+      echo "Transcript saved to: $TRANSCRIPT_FILE"
+      exit 0
+    else
+      print_section "PEDAGOGIC DEMO (script command not found)"
+      print_step "Running demo without transcript recording"
+      mode="--pedagogic-inner"
+    fi
+  fi
+
+  if [[ "$mode" == "--pedagogic-inner" ]]; then
+    PEDAGOGIC_MODE=true
+    KEEP_RUNNING=true
+    shift || true
+    mode="${1:-}"
+    
+    print_section "WHAT WE ARE ABOUT TO DEMONSTRATE"
+    echo "This project is an end-to-end insurance claim processing workflow."
+    echo "We will start all microservices, then run 8 scenarios that cover all workflow branches."
+    echo
+    echo "Protocols covered:"
+    echo "- REST (claim submission + orchestrator endpoints)"
+    echo "- SOAP (policy validation)"
+    echo "- gRPC (fraud detection)"
+    echo "- GraphQL (claim tracking)"
+    echo
+    echo "Workflow engine: Flowable BPMN"
+    echo "BPMN features demonstrated: XOR/AND gateways, service tasks, end events"
+    echo
+  fi
+
+  if [[ "$mode" == "--keep-running" ]]; then
+    KEEP_RUNNING=true
+    shift || true
+    mode="${1:-}"
+  fi
+
+  if [[ "$mode" == "--stop" ]]; then
     print_section "STOPPING DEMO SERVICES"
     echo
     print_explain "Stopping all running microservices gracefully"
@@ -432,10 +492,28 @@ main() {
   print_info "  - gRPC: Fraud detection"
   print_info "  - GraphQL: Claim tracking"
   echo
-  print_info "Services are still running in background for manual testing"
-  echo
-  print_info "To stop all services, run: $0 --stop"
-  echo
+  print_info "Workflow engine: Flowable BPMN (embedded in orchestrator)"
+  
+  if [[ "$KEEP_RUNNING" == "true" ]]; then
+    echo
+    print_section "SERVICES STILL RUNNING FOR MANUAL EXPLORATION"
+    echo
+    print_info "Swagger UIs are available at:"
+    print_info "  - http://localhost:8081/swagger-ui.html (REST: Claim Submission)"
+    print_info "  - http://localhost:8080/swagger-ui.html (REST: Workflow Orchestrator + Flowable)"
+    print_info "  - http://localhost:8082/swagger-ui.html (GraphQL: Claim Tracking)"
+    print_info "  - http://localhost:8083/swagger-ui.html (gRPC docs + HTTP demo wrapper)"
+    print_info "  - http://localhost:8084/swagger-ui.html (SOAP: Policy Validation)"
+    echo
+    print_info "To stop all services, run: $0 --stop"
+    echo
+  else
+    echo
+    print_info "Services are still running in background for manual testing"
+    echo
+    print_info "To stop all services, run: $0 --stop"
+    echo
+  fi
 }
 
 main "$@"

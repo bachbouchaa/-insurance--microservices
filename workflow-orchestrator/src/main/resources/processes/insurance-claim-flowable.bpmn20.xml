@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL"
+             xmlns:flowable="http://flowable.org/bpmn"
+             xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+             targetNamespace="http://insurance.com/claim-processing">
+
+  <process id="insuranceClaimProcess" name="Insurance Claim Processing" isExecutable="true">
+    
+    <startEvent id="start" name="Claim Submitted"/>
+    
+    <sequenceFlow id="flow1" sourceRef="start" targetRef="verifyIdentity"/>
+    
+    <serviceTask id="verifyIdentity" name="Verify Identity" flowable:delegateExpression="${identityVerificationDelegate}"/>
+    <sequenceFlow id="flow2" sourceRef="verifyIdentity" targetRef="gatewayIdentity"/>
+    
+    <exclusiveGateway id="gatewayIdentity" name="Identity OK?"/>
+    <sequenceFlow id="flowIdentityFail" sourceRef="gatewayIdentity" targetRef="endIdentityRejected">
+      <conditionExpression xsi:type="tFormalExpression">${!identityVerified}</conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="flowIdentityPass" sourceRef="gatewayIdentity" targetRef="validatePolicy">
+      <conditionExpression xsi:type="tFormalExpression">${identityVerified}</conditionExpression>
+    </sequenceFlow>
+    
+    <serviceTask id="validatePolicy" name="Validate Policy (SOAP)" flowable:delegateExpression="${policyValidationDelegate}"/>
+    <sequenceFlow id="flow3" sourceRef="validatePolicy" targetRef="gatewayPolicy"/>
+    
+    <exclusiveGateway id="gatewayPolicy" name="Policy Valid?"/>
+    <sequenceFlow id="flowPolicyFail" sourceRef="gatewayPolicy" targetRef="endPolicyRejected">
+      <conditionExpression xsi:type="tFormalExpression">${!policyValid}</conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="flowPolicyPass" sourceRef="gatewayPolicy" targetRef="detectFraud">
+      <conditionExpression xsi:type="tFormalExpression">${policyValid}</conditionExpression>
+    </sequenceFlow>
+    
+    <serviceTask id="detectFraud" name="Detect Fraud (gRPC)" flowable:delegateExpression="${fraudDetectionDelegate}"/>
+    <sequenceFlow id="flow4" sourceRef="detectFraud" targetRef="evaluateRules"/>
+    
+    <serviceTask id="evaluateRules" name="Eligibility &amp; Rules" flowable:delegateExpression="${rulesEvaluationDelegate}"/>
+    <sequenceFlow id="flow5" sourceRef="evaluateRules" targetRef="gatewayRules"/>
+    
+    <exclusiveGateway id="gatewayRules" name="Auto-Reject?"/>
+    <sequenceFlow id="flowAutoReject" sourceRef="gatewayRules" targetRef="endAutoRejected">
+      <conditionExpression xsi:type="tFormalExpression">${autoReject}</conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="flowContinue" sourceRef="gatewayRules" targetRef="reviewDocuments">
+      <conditionExpression xsi:type="tFormalExpression">${!autoReject}</conditionExpression>
+    </sequenceFlow>
+    
+    <serviceTask id="reviewDocuments" name="Review Documents" flowable:delegateExpression="${documentReviewDelegate}"/>
+    <sequenceFlow id="flow6" sourceRef="reviewDocuments" targetRef="gatewayDocuments"/>
+    
+    <exclusiveGateway id="gatewayDocuments" name="Documents OK?"/>
+    <sequenceFlow id="flowDocsMissing" sourceRef="gatewayDocuments" targetRef="endSuspended">
+      <conditionExpression xsi:type="tFormalExpression">${documentStatus == 'MISSING'}</conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="flowDocsInvalid" sourceRef="gatewayDocuments" targetRef="endDocsRejected">
+      <conditionExpression xsi:type="tFormalExpression">${documentStatus == 'INVALID'}</conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="flowDocsValid" sourceRef="gatewayDocuments" targetRef="expertAssessment">
+      <conditionExpression xsi:type="tFormalExpression">${documentStatus == 'VALID'}</conditionExpression>
+    </sequenceFlow>
+    
+    <serviceTask id="expertAssessment" name="Expert Assessment" flowable:delegateExpression="${expertAssessmentDelegate}"/>
+    <sequenceFlow id="flow7" sourceRef="expertAssessment" targetRef="gatewayExpert"/>
+    
+    <exclusiveGateway id="gatewayExpert" name="Expert Approved?"/>
+    <sequenceFlow id="flowExpertReject" sourceRef="gatewayExpert" targetRef="endExpertRejected">
+      <conditionExpression xsi:type="tFormalExpression">${!expertApproved}</conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="flowExpertApprove" sourceRef="gatewayExpert" targetRef="calculateCompensation">
+      <conditionExpression xsi:type="tFormalExpression">${expertApproved}</conditionExpression>
+    </sequenceFlow>
+    
+    <serviceTask id="calculateCompensation" name="Calculate Compensation" flowable:delegateExpression="${compensationCalculationDelegate}"/>
+    <sequenceFlow id="flow8" sourceRef="calculateCompensation" targetRef="authorizePayment"/>
+    
+    <serviceTask id="authorizePayment" name="Authorize Payment" flowable:delegateExpression="${paymentAuthorizationDelegate}"/>
+    <sequenceFlow id="flow9" sourceRef="authorizePayment" targetRef="gatewayPayment"/>
+    
+    <exclusiveGateway id="gatewayPayment" name="Payment OK?"/>
+    <sequenceFlow id="flowPaymentFail" sourceRef="gatewayPayment" targetRef="endPaymentRejected">
+      <conditionExpression xsi:type="tFormalExpression">${!paymentAuthorized}</conditionExpression>
+    </sequenceFlow>
+    <sequenceFlow id="flowPaymentPass" sourceRef="gatewayPayment" targetRef="endCompleted">
+      <conditionExpression xsi:type="tFormalExpression">${paymentAuthorized}</conditionExpression>
+    </sequenceFlow>
+    
+    <!-- End events -->
+    <endEvent id="endIdentityRejected" name="Identity Rejected"/>
+    <endEvent id="endPolicyRejected" name="Policy Rejected"/>
+    <endEvent id="endAutoRejected" name="Auto Rejected (High Fraud)"/>
+    <endEvent id="endSuspended" name="Suspended (Docs Missing)"/>
+    <endEvent id="endDocsRejected" name="Documents Rejected"/>
+    <endEvent id="endExpertRejected" name="Expert Rejected"/>
+    <endEvent id="endPaymentRejected" name="Payment Rejected"/>
+    <endEvent id="endCompleted" name="Completed (Approved)"/>
+    
+  </process>
+</definitions>
