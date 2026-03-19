@@ -34,49 +34,33 @@ This project uses **Flowable BPMN** for workflow orchestration:
 
 ## Workflow summary
 
-Main business sequence:
+Main business sequence (Flowable BPMN):
 
 1. Claim submission
 2. Identity verification
-3. Policy validation
-4. Fraud detection
+3. Policy validation (SOAP)
+4. Fraud detection (gRPC)
 5. Eligibility and rules
 6. Document review
 7. Expert assessment
 8. Compensation calculation
 9. Payment authorization
-10. Customer notification
-11. Claim tracking update
 
 ## One-command demo (recommended)
 
-### Pedagogic Mode (for presentation)
-
-Run the full demo with explanations and keep services running for manual testing:
-
-```bash
-./run-demo.sh --pedagogic
-```
-
-This mode:
-- Records full console output to `.demo-transcripts/demo-transcript.log`
-- Explains what the project demonstrates before starting
-- Builds the project and starts all 5 services
-- Runs 8 end-to-end scenarios with "under the hood" explanations
-- Shows which protocols and gateways are used in each scenario
-- Validates all BPMN workflow paths
-- Keeps services running so you can access Swagger UIs
-- Lists all Swagger URLs at the end
-
-### Basic Mode (quick validation)
+Run the full demo (with explanations) and keep services running for manual testing:
 
 ```bash
 ./run-demo.sh
 ```
 
-Runs demo without pedagogic explanations.
+The script:
+- Builds all services and starts them in background
+- Runs 8 end-to-end scenarios (approval + rejection/suspension paths)
+- Writes logs under `.demo-logs/` and a transcript to `.demo-transcripts/demo-run.log`
+- Prints Swagger URLs at the end
 
-### Stop Services
+Stop services after demo:
 
 ```bash
 ./run-demo.sh --stop
@@ -129,4 +113,4 @@ mvn -q test
 
 - Partner integrations and payment are simulated for course/demo purposes.
 - Workflow design file is available in:
-  - `workflow-orchestrator/src/main/resources/bpmn/insurance-claim-process.bpmn20.xml`
+  - `workflow-orchestrator/src/main/resources/processes/insurance-claim-flowable.bpmn20.xml`

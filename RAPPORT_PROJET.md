@@ -131,7 +131,7 @@ Le fichier BPMN est present et decrit un workflow complet avec:
 
 Fichier:
 
-- workflow-orchestrator/src/main/resources/bpmn/insurance-claim-process.bpmn20.xml
+- workflow-orchestrator/src/main/resources/processes/insurance-claim-flowable.bpmn20.xml
 
 ## 8. Modelisation du Workflow (BPMN)
 
@@ -142,7 +142,7 @@ Le workflow est modelise en BPMN 2.0 et decrit l integralite du cycle de vie d u
 Fichier source:
 
 ```
-workflow-orchestrator/src/main/resources/bpmn/insurance-claim-process.bpmn20.xml
+workflow-orchestrator/src/main/resources/processes/insurance-claim-flowable.bpmn20.xml
 ```
 
 ---

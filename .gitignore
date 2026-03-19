@@ -5,6 +5,7 @@
 .demo-logs/
 .demo-transcripts/
 .demo-pids
+.demo-data/
 
 # Local editor settings
 .vscode/

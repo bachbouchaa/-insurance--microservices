@@ -225,7 +225,7 @@ public class FlowableClaimOrchestrationService {
 **File**: `workflow-orchestrator/src/main/java/com/insurance/orchestrator/controller/WorkflowOrchestrationController.java`
 
 ```java
-@PostMapping("/internal/workflow/flowable/claims")
+@PostMapping("/internal/workflow/claims")
 @Operation(summary = "Submit claim using Flowable BPMN workflow")
 public ResponseEntity<ProcessStartResponse> submitClaimFlowable(@RequestBody Claim claim) {
     log.info("[Flowable] Received claim: {}", claim.getClaimId());
@@ -236,7 +236,7 @@ public ResponseEntity<ProcessStartResponse> submitClaimFlowable(@RequestBody Cla
 
 **Usage:**
 ```bash
-curl -X POST http://localhost:8080/internal/workflow/flowable/claims \
+curl -X POST http://localhost:8080/internal/workflow/claims \
   -H 'Content-Type: application/json' \
   -d '{"claimId":"FLOWABLE-TEST-1", ... }'
 ```
@@ -257,7 +257,7 @@ curl -X POST http://localhost:8080/internal/workflow/flowable/claims \
 
 ### Sequence of Events (Example: Approved Claim)
 
-1. **REST call** to `/internal/workflow/flowable/claims`
+1. **REST call** to `/internal/workflow/claims`
 2. **Service creates** process variables map
 3. **RuntimeService.startProcessInstanceByKey()** is called
 4. **Flowable starts** the process:
@@ -406,19 +406,19 @@ public Claim orchestrateClaim(Claim claim) {
 ### Option 1: Automated Demo
 
 ```bash
-./run-demo.sh --pedagogic
+./run-demo.sh
 ```
 
-This runs all 8 scenarios and saves a transcript to `.demo-transcripts/demo-transcript.log`.
+This runs all 8 scenarios and saves a transcript to `.demo-transcripts/demo-run.log`. 
 
 ### Option 2: Manual Test
 
 ```bash
 # Start services
-./run-demo.sh --keep-running &
+./run-demo.sh
 
-# Test Flowable endpoint directly
-curl -X POST http://localhost:8080/internal/workflow/flowable/claims \
+# Test orchestrator endpoint directly
+curl -X POST http://localhost:8080/internal/workflow/claims \
   -H 'Content-Type: application/json' \
   -d '{
     "claimId": "FLOWABLE-MANUAL-TEST",
@@ -437,7 +437,7 @@ tail -f .demo-logs/workflow-orchestrator.log | grep "\[Flowable\]"
 ### Option 3: Via Swagger UI
 
 1. Open http://localhost:8080/swagger-ui.html
-2. Find endpoint: `POST /internal/workflow/flowable/claims`
+2. Find endpoint: `POST /internal/workflow/claims`
 3. Click "Try it out"
 4. Fill in the JSON body
 5. Execute
@@ -641,37 +641,22 @@ public class PolicyValidationDelegate implements JavaDelegate {
 
 ---
 
-## Demo Script Modes
+## Demo Script
 
-### Basic Mode (default)
+### Run the full demo
 ```bash
 ./run-demo.sh
 ```
 - Builds project
 - Starts all 5 services
 - Runs 8 scenarios
-- Validates all protocols
-- Keeps services running
-- Shows summary
+- Keeps services running (so Swagger stays accessible)
+- Saves a transcript to: `.demo-transcripts/demo-run.log`
 
-### Pedagogic Mode
-```bash
-./run-demo.sh --pedagogic
-```
-- Everything in basic mode PLUS:
-- Records full console output to transcript file
-- Shows intro explaining what will be demonstrated
-- Shows Swagger URLs at the end
-- Keeps services running for manual exploration
-
-**Transcript saved to:** `.demo-transcripts/demo-transcript.log`
-
-### Stop Mode
+### Stop services
 ```bash
 ./run-demo.sh --stop
 ```
-- Stops all running services gracefully
-- Kills processes on demo ports
 
 ---
 
@@ -686,10 +671,9 @@ workflow-orchestrator/
 │       └── insurance-claim-flowable.bpmn20.xml  # BPMN workflow definition
 ├── src/main/java/com/insurance/orchestrator/
 │   ├── controller/
-│   │   └── WorkflowOrchestrationController.java  # Added /flowable/claims endpoint
+│   │   └── WorkflowOrchestrationController.java  # Orchestrator REST endpoints
 │   ├── service/
-│   │   ├── ClaimOrchestrationService.java        # Original manual orchestration
-│   │   └── FlowableClaimOrchestrationService.java # NEW: Flowable orchestration
+│   │   └── FlowableClaimOrchestrationService.java # Flowable orchestration
 │   └── delegate/                                  # NEW: 8 JavaDelegate beans
 │       ├── IdentityVerificationDelegate.java
 │       ├── PolicyValidationDelegate.java        # Calls SOAP service
@@ -705,14 +689,14 @@ workflow-orchestrator/
 
 ## Quick Reference
 
-### Start Demo (Pedagogic)
+### Start Demo
 ```bash
-./run-demo.sh --pedagogic
+./run-demo.sh
 ```
 
-### Test Flowable Endpoint
+### Test Orchestrator Endpoint
 ```bash
-curl -X POST http://localhost:8080/internal/workflow/flowable/claims \
+curl -X POST http://localhost:8080/internal/workflow/claims \
   -H 'Content-Type: application/json' \
   -d '{"claimId":"TEST-1","customerName":"Test","customerIdentifier":"ID-VALID-999","policyNumber":"POL-OK-999","claimType":"Medical","claimedAmount":2500,"description":"test"}'
 ```
@@ -768,7 +752,7 @@ grep "\[Flowable\]" .demo-logs/workflow-orchestrator.log
 
 4. **Run the demo**:
    ```bash
-   ./run-demo.sh --pedagogic
+   ./run-demo.sh
    ```
    - "This starts all 5 microservices"
    - "Then runs 8 scenarios covering all workflow branches"
@@ -777,7 +761,7 @@ grep "\[Flowable\]" .demo-logs/workflow-orchestrator.log
 5. **Show Swagger** (after demo completes):
    - "All 5 services have Swagger UI for API testing"
    - Open http://localhost:8080/swagger-ui.html
-   - Show POST /internal/workflow/flowable/claims
+   - Show POST /internal/workflow/claims
    - Execute a test claim and show the response
 
 6. **Show logs**:
@@ -794,7 +778,7 @@ grep "\[Flowable\]" .demo-logs/workflow-orchestrator.log
 | Requirement | Implementation | Points |
 |------------|----------------|--------|
 | Workflow with pools and 2+ partners | BPMN process with service tasks calling external services (SOAP policy validation, gRPC fraud detection) | 15 |
-| Workflow uses gates (XOR/AND) | 7 XOR gateways in BPMN file for decision routing | 15 |
+| Workflow uses gates (XOR/AND) | 6 XOR gateways in BPMN file for decision routing | 15 |
 | REST resource | 7 REST endpoints across claim-submission + orchestrator | 30 |
 | SOAP service | Policy validation service (port 8084, WSDL available) | 30 |
 | gRPC API | Fraud detection service (port 9091, proto definitions) | 20 |

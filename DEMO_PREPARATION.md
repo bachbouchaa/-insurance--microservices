@@ -4,7 +4,7 @@
 
 ### 1. Run the Demo
 ```bash
-./run-demo.sh --pedagogic
+./run-demo.sh
 ```
 
 This single command does everything:
@@ -13,7 +13,7 @@ This single command does everything:
 - Runs 8 test scenarios
 - Shows you all Swagger URLs
 - Keeps services running for manual testing
-- Saves full output to `.demo-transcripts/demo-transcript.log`
+- Saves full output to `.demo-transcripts/demo-run.log`
 
 ### 2. Stop Services After Demo
 ```bash
@@ -50,8 +50,8 @@ Open: `workflow-orchestrator/src/main/resources/processes/insurance-claim-flowab
 
 Point out:
 - **Service tasks**: 8 boxes representing each workflow step (identity check, policy validation, etc.)
-- **XOR gateways**: 7 diamonds representing decision points (if identity fails, reject immediately)
-- **End events**: 8 circles representing different outcomes (approved, rejected for various reasons)
+- **XOR gateways**: 6 diamonds representing decision points (if identity fails, reject immediately)
+- **End events**: 8 circles representing different outcomes (approved, rejected for various reasons, or suspended)
 
 ### "How does a service task work?"
 
@@ -108,7 +108,7 @@ After scenarios complete, services stay running. You can show:
 
 **Demo a live request:**
 1. Open http://localhost:8080/swagger-ui.html
-2. Find `POST /internal/workflow/flowable/claims`
+2. Find `POST /internal/workflow/claims`
 3. Click "Try it out"
 4. Fill in JSON (use a valid customer ID like ID-VALID-999 and policy POL-OK-999)
 5. Execute
@@ -247,8 +247,8 @@ After scenarios complete, services stay running. You can show:
 | Requirement | How We Implement It |
 |-------------|---------------------|
 | **Workflow with pools and 2+ partners** (15 pts) | BPMN process with service tasks calling external partners: SOAP policy validation service, gRPC fraud detection service |
-| **Workflow uses gates (XOR/AND)** (15 pts) | 7 XOR gateways in BPMN file: gatewayIdentity, gatewayPolicy, gatewayRules, gatewayDocuments, gatewayExpert, gatewayPayment |
-| **REST resource** (30 pts) | 7 REST endpoints: claim submission (/claims), orchestrator workflows (/internal/workflow/claims, /flowable/claims), status checks |
+| **Workflow uses gates (XOR/AND)** (15 pts) | 6 XOR gateways in BPMN file: gatewayIdentity, gatewayPolicy, gatewayRules, gatewayDocuments, gatewayExpert, gatewayPayment |
+| **REST resource** (30 pts) | REST endpoints for claim submission (`POST /claims`) and orchestration (`POST /internal/workflow/claims`, `GET /internal/workflow/status/{claimId}`) |
 | **SOAP service** (30 pts) | Policy validation service (port 8084) with WSDL at /ws?wsdl, validates policy coverage |
 | **gRPC API** (20 pts) | Fraud detection service (port 9091) with FraudDetectionService proto, returns risk levels |
 | **GraphQL API** (20 pts) | Claim tracking service (port 8082) with query types: claim(), claimHistory(), schema introspection |
@@ -322,7 +322,7 @@ A: Point to logs: `grep "gRPC" .demo-logs/workflow-orchestrator.log` shows gRPC 
 A: Open http://localhost:8082/swagger-ui.html, show POST /graphql, run a query for a claim ID from the demo transcript.
 
 **Q: "Run it live"**
-A: Execute `./run-demo.sh --pedagogic` and walk through the output. After completion, open Swagger UIs and make a live test request.
+A: Execute `./run-demo.sh` and walk through the output. After completion, open Swagger UIs and make a live test request.
 
 ---
 
@@ -361,15 +361,15 @@ Common issues:
 
 ```
 insurance--microservices/
-├── run-demo.sh                              # MAIN DEMO SCRIPT (use --pedagogic mode)
+├── run-demo.sh                              # MAIN DEMO SCRIPT
 ├── README.md                                # Project overview
-├── FLOWABLE_EXPLANATION.md                  # Complete Flowable technical guide
+├── FLOWABLE_EXPLANATION.md                  # Flowable technical guide
 ├── DEMO_QUICK_REFERENCE.md                  # This file
 ├── API_TESTS.md                             # Protocol examples
 ├── .demo-logs/                              # Service logs (created during demo)
 ├── .demo-pids                               # Service process IDs
 ├── .demo-transcripts/                       # Demo output recording
-│   └── demo-transcript.log                  # Full console output
+│   └── demo-run.log                         # Full console output
 ├── workflow-orchestrator/
 │   ├── src/main/resources/processes/
 │   │   └── insurance-claim-flowable.bpmn20.xml   # BPMN workflow definition
@@ -394,7 +394,7 @@ insurance--microservices/
 
 **5-7 min**: Run Demo
 ```bash
-./run-demo.sh --pedagogic
+./run-demo.sh
 ```
 - Let it run, narrate what's happening
 - Point out: building, starting services, health checks, 8 scenarios
@@ -424,14 +424,14 @@ insurance--microservices/
 ## Critical Commands
 
 ```bash
-# Run full pedagogic demo
-./run-demo.sh --pedagogic
+# Run demo
+./run-demo.sh
 
 # Stop all services
 ./run-demo.sh --stop
 
 # Manual test of Flowable endpoint
-curl -X POST http://localhost:8080/internal/workflow/flowable/claims \
+curl -X POST http://localhost:8080/internal/workflow/claims \
   -H 'Content-Type: application/json' \
   -d '{"claimId":"LIVE-DEMO-1","customerName":"John Smith","customerIdentifier":"ID-VALID-999","policyNumber":"POL-OK-999","claimType":"Medical","claimedAmount":3000,"description":"Live demo for professor"}'
 
@@ -439,7 +439,7 @@ curl -X POST http://localhost:8080/internal/workflow/flowable/claims \
 grep "\[Flowable\]" .demo-logs/workflow-orchestrator.log
 
 # View full demo transcript
-cat .demo-transcripts/demo-transcript.log
+cat .demo-transcripts/demo-run.log
 
 # Check service health
 curl http://localhost:8080/swagger-ui.html

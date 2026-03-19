@@ -7,11 +7,15 @@ import lombok.Data;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.flowable.engine.RuntimeService;
+import org.flowable.engine.HistoryService;
+import org.flowable.variable.api.history.HistoricVariableInstance;
 import org.flowable.engine.runtime.ProcessInstance;
 import org.springframework.stereotype.Service;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.List;
+import java.util.stream.Collectors;
 import java.math.BigDecimal;
 
 /**
@@ -24,6 +28,7 @@ import java.math.BigDecimal;
 public class FlowableClaimOrchestrationService {
 
     private final RuntimeService runtimeService;
+    private final HistoryService historyService;
     private final ClaimRepository claimRepository;
     
     private static final String PROCESS_KEY = "insuranceClaimProcess";
@@ -53,15 +58,18 @@ public class FlowableClaimOrchestrationService {
             claim.getClaimId(), // business key (links process to claim)
             variables
         );
-        
-        log.info("[Flowable] Process started: processInstanceId={}, businessKey={}", 
+
+        log.info("[Flowable] Process started: processInstanceId={}, businessKey={}",
                  processInstance.getId(), claim.getClaimId());
-        
+
+        // Delegates set variables inside Flowable; read the final values back from the engine
+        Map<String, Object> finalVariables = fetchFinalProcessVariables(processInstance.getId());
+
         // Determine final status based on process variables and end state
-        ClaimStatus finalStatus = determineFinalStatus(claim.getClaimId(), variables);
-        
+        ClaimStatus finalStatus = determineFinalStatus(claim.getClaimId(), finalVariables);
+
         // Update claim with final status
-        updateClaimFinalStatus(claim.getClaimId(), finalStatus, variables);
+        updateClaimFinalStatus(claim.getClaimId(), finalStatus, finalVariables);
         
         return new ProcessStartResponse(
             processInstance.getId(),
@@ -81,6 +89,35 @@ public class FlowableClaimOrchestrationService {
         return claimRepository.findById(claimId)
             .map(Claim::getCurrentStatus)
             .orElse(ClaimStatus.SUBMITTED);
+    }
+
+    /**
+     * Fetch final variables after process execution.
+     * If the process already completed, runtime variables are gone, so we use history.
+     */
+    private Map<String, Object> fetchFinalProcessVariables(String processInstanceId) {
+        try {
+            Map<String, Object> runtimeVars = runtimeService.getVariables(processInstanceId);
+            if (runtimeVars != null && !runtimeVars.isEmpty()) {
+                return runtimeVars;
+            }
+        } catch (Exception ignored) {
+            // Process likely completed; fall back to history.
+        }
+
+        List<HistoricVariableInstance> historicVars = historyService.createHistoricVariableInstanceQuery()
+            .processInstanceId(processInstanceId)
+            .list();
+
+        if (historicVars == null || historicVars.isEmpty()) {
+            return Map.of();
+        }
+
+        return historicVars.stream().collect(Collectors.toMap(
+            HistoricVariableInstance::getVariableName,
+            HistoricVariableInstance::getValue,
+            (a, b) -> b
+        ));
     }
 
     /**

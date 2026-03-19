@@ -271,20 +271,20 @@ SEPARATE PATHS FOR REJECTION/SUSPENSION:
 
 ### 5.1 Loading the BPMN
 
-When the workflow-orchestrator service starts:
+When the workflow-orchestrator service starts, **Flowable auto-deploys** BPMN definitions found on the classpath.
 
-```java
-// Somewhere in the code, the engine loads the BPMN file
-ProcessEngine processEngine = ProcessEngines.getDefaultProcessEngine();
-RepositoryService repositoryService = processEngine.getRepositoryService();
+In this project we load BPMN from:
 
-// Deploy the BPMN file
-repositoryService.createDeployment()
-    .addClasspathResource("bpmn/insurance-claim-process.bpmn20.xml")
-    .deploy();
+- `workflow-orchestrator/src/main/resources/processes/insurance-claim-flowable.bpmn20.xml`
+
+Configured via:
+
+```yaml
+flowable:
+  process-definition-location-prefix: classpath*:/processes/
 ```
 
-The engine reads the XML, understands all the tasks, gateways, and flows.
+Flowable reads the XML and deploys the process definition at startup.
 
 ### 5.2 Starting a Process Instance
 

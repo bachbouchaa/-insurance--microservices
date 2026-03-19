@@ -6,8 +6,11 @@ LOG_DIR="$ROOT_DIR/.demo-logs"
 PID_FILE="$ROOT_DIR/.demo-pids"
 TRANSCRIPT_DIR="$ROOT_DIR/.demo-transcripts"
 TRANSCRIPT_FILE="$TRANSCRIPT_DIR/demo-run.log"
+DB_DIR="$ROOT_DIR/.demo-data"
 
-PORTS=(8080 8081 8082 8084 9091)
+LAST_CLAIM_ID=""
+
+PORTS=(8080 8081 8082 8083 8084 9091)
 SERVICES=(
   policy-validation-service
   fraud-detection-service
@@ -186,21 +189,23 @@ run_case() {
   print_explain "Expected: $expected_status"
   echo
 
-  local claim_id
-  claim_id=$(echo "$payload" | sed -n 's/.*"customerIdentifier":"\([^"]*\)".*/\1/p' | sed 's/ID-/CLAIM-/')
-  if [[ -z "$claim_id" ]] || [[ "$claim_id" == "$payload" ]]; then
-    claim_id="CLAIM-$(cat /dev/urandom | tr -dc 'A-F0-9' | fold -w 8 | head -n 1)"
-  fi
-
-  payload=$(echo "$payload" | sed "s/\"customerIdentifier\"/\"claimId\":\"$claim_id\",\"customerIdentifier\"/")
-
-  print_info "Claim ID: $claim_id"
   print_info "Submitting to claim submission service (REST)..."
-  
+
   local submit_response
   submit_response=$(curl -sS -X POST http://localhost:8081/claims \
     -H "Content-Type: application/json" \
     -d "$payload")
+
+  local claim_id
+  claim_id=$(echo "$submit_response" | sed -n 's/.*"claimId":"\([^"]*\)".*/\1/p')
+  if [[ -z "$claim_id" ]]; then
+    print_error "Could not read claimId from submission response"
+    print_error "Response was: $submit_response"
+    return
+  fi
+
+  LAST_CLAIM_ID="$claim_id"
+  print_info "Claim ID: $claim_id"
 
   sleep 2
 
@@ -236,11 +241,7 @@ run_graphql_example() {
   fi
 
   local claim_to_query
-  if [[ -f "$PID_FILE" ]]; then
-    claim_to_query=$(ls "$LOG_DIR"/*.log 2>/dev/null | head -1 | xargs grep -o 'CLAIM-[A-F0-9]\{8\}' 2>/dev/null | head -1 || echo "CLAIM-DEMO")
-  else
-    claim_to_query="CLAIM-DEMO"
-  fi
+  claim_to_query="${LAST_CLAIM_ID:-CLAIM-DEMO}"
 
   print_explain "Claim ID: $claim_to_query"
   echo
@@ -267,6 +268,8 @@ main() {
     done
     echo
     print_info "All services stopped"
+
+    rm -rf "$DB_DIR" 2>/dev/null || true
     exit 0
   fi
 
@@ -276,6 +279,15 @@ main() {
   require_command ss
   require_command sed
   require_command awk
+  require_command tee
+  require_command python3
+
+  rm -rf "$DB_DIR"
+  mkdir -p "$LOG_DIR" "$TRANSCRIPT_DIR" "$DB_DIR"
+  : > "$PID_FILE"
+
+  : > "$TRANSCRIPT_FILE"
+  exec > >(tee -a "$TRANSCRIPT_FILE") 2>&1
 
   print_section "INSURANCE CLAIM PROCESSING - FLOWABLE BPMN DEMO"
   echo
@@ -291,11 +303,10 @@ main() {
   echo
 
   print_section "STEP 1: ENVIRONMENT PREPARATION"
-  
-  print_step "Creating directories for logs"
-  mkdir -p "$LOG_DIR"
-  mkdir -p "$TRANSCRIPT_DIR"
-  : > "$PID_FILE"
+
+  print_step "Preparing workspace"
+  print_explain "Logs: $LOG_DIR"
+  print_explain "Transcript: $TRANSCRIPT_FILE"
 
   print_step "Stopping any existing services on required ports"
   print_explain "Ports: ${PORTS[*]}"
@@ -379,7 +390,7 @@ main() {
 
   run_case "POLICY_REJECTED" \
     "Policy validation fails via SOAP call" \
-    "Identity passes. PolicyValidationDelegate makes SOAP call to port 8084 with policy number. SOAP service returns invalid=true. XOR gateway after policy task evaluates policyValid=false and routes to POLICY_REJECTED end event" \
+    "Identity passes. PolicyValidationDelegate makes SOAP call to port 8084 with policy number. SOAP service returns valid=false. XOR gateway after policy task evaluates policyValid=false and routes to POLICY_REJECTED end event" \
     '{"customerName":"Demo Bad Policy","customerIdentifier":"ID-VALID-202","policyNumber":"POL-BAD-202","claimType":"Medical","claimedAmount":2100.00,"description":"Policy should fail SOAP validation"}' \
     "POLICY_REJECTED"
 
@@ -419,7 +430,7 @@ main() {
   echo
   print_info "Flowable BPMN workflow validation: PASSED"
   print_info "Total scenarios executed: $SCENARIOS_RUN"
-  print_info "All workflow paths tested: 1 approval + 7 rejection types"
+  print_info "All workflow paths tested: 1 approval + 6 rejections + 1 suspension"
   echo
   print_info "Protocols demonstrated:"
   print_info "  - REST: Claim submission and orchestrator APIs"
@@ -429,7 +440,7 @@ main() {
   echo
   print_info "BPMN features demonstrated:"
   print_info "  - 8 service tasks (JavaDelegates calling external services)"
-  print_info "  - 7 XOR gateways (decision routing based on conditions)"
+  print_info "  - 6 XOR gateways (decision routing based on conditions)"
   print_info "  - 8 end events (different workflow outcomes)"
   echo
   print_section "SWAGGER UIs FOR MANUAL TESTING"
